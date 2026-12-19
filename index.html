@@ -1,0 +1,2750 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>합천 효도 여행 루트 플래너</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Noto Sans KR & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Leaflet CSS & JS (Interactive Map) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 커스텀 스크롤바 및 지도 스타일 */
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            overscroll-behavior: none;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Leaflet 팝업 및 커스텀 마커 스타일 */
+        .leaflet-popup-content-wrapper {
+            border-radius: 16px !important;
+            padding: 0 !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+            overflow: hidden;
+        }
+        .leaflet-popup-content {
+            margin: 0 !important;
+            width: 268px !important;
+        }
+        .leaflet-container {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif !important;
+        }
+
+        /* 커스텀 핀 마커 */
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+        }
+        .custom-pin:hover {
+            transform: scale(1.16);
+            z-index: 1000 !important;
+        }
+        .route-number-pin {
+            background: linear-gradient(135deg, #059669, #047857);
+            color: white;
+            font-weight: 800;
+            font-size: 14px;
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3), 0 6px 14px rgba(0, 0, 0, 0.28);
+        }
+        .zp-dot {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            width: 15px;
+            height: 15px;
+            border-radius: 9999px;
+            background: #2563eb;
+            color: white;
+            font-size: 9px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1.5px solid white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        /* 지도 위 이동시간 라벨 */
+        .leg-time-badge {
+            background: rgba(15, 23, 42, 0.9);
+            color: #ffffff;
+            padding: 3px 9px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            border: 1.5px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* 로딩 스피너 애니메이션 */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.7; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.7; }
+        }
+        .animate-soft-pulse {
+            animation: pulse-ring 1.8s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between z-30 shrink-0 shadow-sm">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shrink-0">
+                <i class="fa-solid fa-route text-base"></i>
+            </div>
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                    합천 효도 여행 플래너
+                </h1>
+                <p class="text-[11px] sm:text-xs text-slate-500 truncate">
+                    부부 · 어머니 · 장모님을 위한 맞춤 동선 & 이동시간 계산
+                </p>
+            </div>
+        </div>
+
+        <!-- 데스크탑 요약 바 & 공유 버튼 -->
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div id="headerSummaryPill" class="hidden md:flex items-center gap-3 bg-emerald-50 border border-emerald-200 text-emerald-900 px-3.5 py-1.5 rounded-xl text-xs font-semibold">
+                <span class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-location-dot text-emerald-600"></i>
+                    <span id="headerStopCount">0곳</span>
+                </span>
+                <span class="text-emerald-300">|</span>
+                <span class="flex items-center gap-1.5">
+                    <i class="fa-solid fa-car text-emerald-600"></i>
+                    총 이동 <strong id="headerTotalTime" class="text-emerald-700">0분</strong>
+                </span>
+                <span class="text-emerald-300">|</span>
+                <span id="headerTotalDist" class="text-emerald-700">0.0 km</span>
+            </div>
+
+            <button onclick="copyItineraryToClipboard()" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl transition shadow-sm" title="여행 일정을 복사해 가족 카톡방에 공유하세요">
+                <i class="fa-regular fa-copy"></i>
+                <span class="hidden sm:inline">일정 복사</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 (데스크탑: 좌측 패널 + 우측 지도 / 모바일: 탭 전환) -->
+    <main class="flex-1 flex flex-col lg:flex-row relative overflow-hidden">
+
+        <!-- 좌측 컨트롤 패널 -->
+        <aside id="sidePanel" class="w-full lg:w-[430px] xl:w-[460px] bg-white border-r border-slate-200 flex flex-col h-full z-20 shrink-0">
+
+            <!-- 데스크탑/모바일 상단 패널 탭 -->
+            <div class="grid grid-cols-3 bg-slate-100/80 p-1.5 gap-1 border-b border-slate-200 shrink-0">
+                <button id="tabBtn-search" onclick="switchPanelTab('search')" class="panel-tab flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-emerald-700 shadow-sm">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span>장소 검색</span>
+                </button>
+                <button id="tabBtn-route" onclick="switchPanelTab('route')" class="panel-tab flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+                    <i class="fa-solid fa-map-location-dot"></i>
+                    <span>내 루트</span>
+                    <span id="routeBadgeCount" class="bg-emerald-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full min-w-[20px] text-center">0</span>
+                </button>
+                <button id="tabBtn-ai" onclick="switchPanelTab('ai')" class="panel-tab flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+                    <i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
+                    <span>AI 코스</span>
+                </button>
+            </div>
+
+            <!-- ===================== 탭 1: 장소 검색 ===================== -->
+            <section id="tabContent-search" class="flex-1 flex flex-col overflow-hidden">
+                <!-- 검색창 및 필터 -->
+                <div class="p-3.5 border-b border-slate-100 space-y-2.5 bg-white shrink-0">
+                    <form id="searchForm" onsubmit="handleSearchSubmit(event)" class="flex gap-2">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                            <input
+                                type="text"
+                                id="searchInput"
+                                oninput="renderPlaceList()"
+                                placeholder="합천 관광지, 맛집, 카페 검색 (예: 해인사, 한우)"
+                                class="w-full pl-9 pr-8 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition"
+                            />
+                            <button type="button" id="clearSearchBtn" onclick="clearSearchInput()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                                <i class="fa-solid fa-circle-xmark"></i>
+                            </button>
+                        </div>
+                        <button type="submit" id="googleLiveSearchBtn" class="bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition shadow-sm flex items-center gap-1.5 shrink-0" title="구글 검색으로 합천의 모든 장소를 실시간으로 찾아 지도에 추가합니다">
+                            <i class="fa-brands fa-google"></i>
+                            <span>실시간 검색</span>
+                        </button>
+                    </form>
+
+                    <!-- 카테고리 필터 -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                        <button onclick="setCategoryFilter('all')" data-cat="all" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition shrink-0">전체</button>
+                        <button onclick="setCategoryFilter('attraction')" data-cat="attraction" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0">
+                            <i class="fa-solid fa-mountain-sun text-emerald-600 mr-1"></i>관광지
+                        </button>
+                        <button onclick="setCategoryFilter('restaurant')" data-cat="restaurant" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0">
+                            <i class="fa-solid fa-utensils text-orange-500 mr-1"></i>식당/맛집
+                        </button>
+                        <button onclick="setCategoryFilter('cafe')" data-cat="cafe" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0">
+                            <i class="fa-solid fa-mug-hot text-purple-600 mr-1"></i>카페
+                        </button>
+                    </div>
+
+                    <!-- 제로페이 & 어르신 편의 필터 -->
+                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button id="filterZeroPayBtn" onclick="toggleZeroPayFilter()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 transition">
+                                <span class="w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] font-black flex items-center justify-center">Z</span>
+                                <span>제로페이 가능만</span>
+                            </button>
+                            <button id="filterElderBtn" onclick="toggleElderFilter()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-emerald-50 transition">
+                                <i class="fa-solid fa-person-cane text-emerald-600"></i>
+                                <span>어르신 편한곳</span>
+                            </button>
+                        </div>
+                        <span id="placeCountText" class="text-[11px] font-medium text-slate-400 shrink-0">총 0곳</span>
+                    </div>
+                </div>
+
+                <!-- 안내 팁 -->
+                <div class="bg-emerald-50/70 px-3.5 py-2 border-b border-emerald-100 flex items-center justify-between text-[11px] text-emerald-800 shrink-0">
+                    <span><i class="fa-solid fa-hand-pointer mr-1 text-emerald-600"></i>장소를 <strong>클릭</strong>하면 바로 여행 루트에 추가됩니다!</span>
+                    <span class="text-emerald-600 font-semibold hidden sm:inline">구글 실시간 검색 지원</span>
+                </div>
+
+                <!-- 구글 실시간 검색 로딩 배너 -->
+                <div id="liveSearchLoading" class="hidden p-4 bg-blue-50 border-b border-blue-100 flex items-center gap-3 shrink-0">
+                    <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                    </div>
+                    <div class="text-xs">
+                        <p class="font-bold text-blue-900">구글에서 합천 장소를 실시간 검색 중입니다...</p>
+                        <p class="text-blue-700 mt-0.5">위치, 제로페이 가맹 여부, 어르신 편의 정보를 함께 확인해요.</p>
+                    </div>
+                </div>
+
+                <!-- 장소 리스트 -->
+                <div id="placeListContainer" class="flex-1 overflow-y-auto p-3 space-y-2.5 pb-20 lg:pb-6">
+                    <!-- JS로 동적 렌더링 -->
+                </div>
+            </section>
+
+            <!-- ===================== 탭 2: 내 여행 루트 & 이동시간 ===================== -->
+            <section id="tabContent-route" class="hidden flex-1 flex flex-col overflow-hidden">
+                <!-- 루트 총 이동시간 대시보드 -->
+                <div class="p-3.5 bg-gradient-to-br from-slate-900 to-slate-800 text-white shrink-0">
+                    <div class="flex items-center justify-between mb-2.5">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <h2 class="text-sm font-bold tracking-tight">가족 여행 동선 요약</h2>
+                        </div>
+                        <span id="routingEngineBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/15 text-emerald-200">
+                            차량 도로 기준
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 mb-3">
+                        <div class="bg-white/10 rounded-xl p-2.5 text-center backdrop-blur-sm">
+                            <p class="text-[10px] text-slate-300 mb-0.5">총 차량 이동시간</p>
+                            <p id="routeTotalTime" class="text-base sm:text-lg font-extrabold text-emerald-300">0분</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-2.5 text-center backdrop-blur-sm">
+                            <p class="text-[10px] text-slate-300 mb-0.5">총 주행거리</p>
+                            <p id="routeTotalDist" class="text-base sm:text-lg font-extrabold text-white">0.0 km</p>
+                        </div>
+                        <div class="bg-white/10 rounded-xl p-2.5 text-center backdrop-blur-sm">
+                            <p class="text-[10px] text-slate-300 mb-0.5">방문 예정</p>
+                            <p id="routeStopCountText" class="text-base sm:text-lg font-extrabold text-amber-300">0곳</p>
+                        </div>
+                    </div>
+
+                    <!-- 루트 관리 액션 버튼들 -->
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="optimizeRouteOrder()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold py-2 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5" title="이동시간이 가장 짧아지도록 순서를 자동 정렬합니다">
+                            <i class="fa-solid fa-bolt"></i>
+                            <span>최적 동선 정렬</span>
+                        </button>
+                        <button onclick="openGoogleMapsDirections()" class="flex-1 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-bold py-2 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5" title="구글 지도 앱/웹에서 전체 경유지 길찾기를 엽니다">
+                            <i class="fa-solid fa-diamond-turn-right"></i>
+                            <span>구글 길찾기</span>
+                        </button>
+                        <button onclick="openClearConfirmModal()" class="bg-white/15 hover:bg-rose-500/80 active:scale-95 text-white text-xs font-bold py-2 px-3 rounded-xl transition" title="루트 비우기">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 루트 계산 중 표시 -->
+                <div id="routeCalculatingBanner" class="hidden bg-amber-50 border-b border-amber-200 px-3.5 py-2 flex items-center gap-2 text-xs text-amber-800 shrink-0">
+                    <i class="fa-solid fa-spinner fa-spin text-amber-600"></i>
+                    <span>목적지 간 실제 도로 이동시간을 계산하고 있습니다...</span>
+                </div>
+
+                <!-- 루트 타임라인 리스트 -->
+                <div id="routeListContainer" class="flex-1 overflow-y-auto p-3.5 pb-20 lg:pb-6">
+                    <!-- JS로 동적 렌더링 -->
+                </div>
+            </section>
+
+            <!-- ===================== 탭 3: AI 맞춤 코스 추천 ===================== -->
+            <section id="tabContent-ai" class="hidden flex-1 flex flex-col overflow-hidden">
+                <div class="p-3.5 bg-gradient-to-br from-amber-50 via-white to-emerald-50 border-b border-slate-200 space-y-3 shrink-0">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full mb-1">
+                                <i class="fa-solid fa-sparkles"></i> Gemini AI 효도 여행 가이드
+                            </span>
+                            <h2 class="text-sm font-extrabold text-slate-900">클릭한 목적지 중심 맞춤 코스</h2>
+                            <p class="text-[11px] text-slate-600 mt-0.5">어머니와 장모님이 걷기 편하고 즐거워하실 합천 동선을 AI가 짜드립니다.</p>
+                        </div>
+                    </div>
+
+                    <!-- 기준 목적지 선택 박스 -->
+                    <div class="bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm">
+                        <label class="block text-[11px] font-bold text-slate-500 mb-1">중심 목적지 선택</label>
+                        <select id="aiAnchorSelect" onchange="onAiAnchorChange()" class="w-full text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:border-emerald-500">
+                            <!-- JS에서 채움 -->
+                        </select>
+                    </div>
+
+                    <!-- 여행 스타일 칩 -->
+                    <div>
+                        <p class="text-[11px] font-bold text-slate-500 mb-1.5">여행 스타일 선택</p>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button onclick="setAiStyle('daytrip')" data-style="daytrip" class="ai-style-btn text-xs font-bold py-2 px-2.5 rounded-xl border border-emerald-600 bg-emerald-600 text-white transition text-left flex items-center gap-1.5">
+                                <i class="fa-solid fa-sun"></i> 효도 당일치기
+                            </button>
+                            <button onclick="setAiStyle('overnight')" data-style="overnight" class="ai-style-btn text-xs font-semibold py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left flex items-center gap-1.5">
+                                <i class="fa-solid fa-moon"></i> 여유로운 1박 2일
+                            </button>
+                            <button onclick="setAiStyle('easywalk')" data-style="easywalk" class="ai-style-btn text-xs font-semibold py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left flex items-center gap-1.5">
+                                <i class="fa-solid fa-person-cane"></i> 걷기 최소·편안함
+                            </button>
+                            <button onclick="setAiStyle('foodie')" data-style="foodie" class="ai-style-btn text-xs font-semibold py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left flex items-center gap-1.5">
+                                <i class="fa-solid fa-utensils"></i> 맛집·뷰카페 힐링
+                            </button>
+                        </div>
+                    </div>
+
+                    <button id="generateAiBtn" onclick="generateAICourse()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.99] text-white font-bold text-sm py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>AI 맞춤 효도 코스 추천받기</span>
+                    </button>
+                </div>
+
+                <!-- AI 추천 결과 영역 -->
+                <div id="aiResultContainer" class="flex-1 overflow-y-auto p-3.5 pb-20 lg:pb-6">
+                    <div class="text-center py-10 px-4">
+                        <div class="w-14 h-14 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mx-auto mb-3 text-2xl border border-amber-100">
+                            <i class="fa-solid fa-compass"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">목적지를 선택하고 AI 코스를 받아보세요</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed">
+                            지도나 검색 목록에서 가고 싶은 합천 장소를 클릭하거나 위에서 선택한 뒤 버튼을 누르면,
+                            <strong>어머니·장모님과 함께하기 좋은 최적의 식당·카페·관광지 코스</strong>를 추천해 드립니다.
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <!-- 우측 인터랙티브 지도 영역 -->
+        <section id="mapSection" class="hidden lg:block flex-1 relative h-full bg-slate-200">
+            <div id="map" class="w-full h-full z-10"></div>
+
+            <!-- 지도 상단 범례 & 컨트롤 오버레이 -->
+            <div class="absolute top-3 left-3 right-3 z-[400] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+                <!-- 카테고리 & 제로페이 범례 -->
+                <div class="bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-md border border-slate-200/80 flex items-center gap-3 text-[11px] font-semibold text-slate-700 pointer-events-auto">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>관광지</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>식당</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>카페</span>
+                    <span class="flex items-center gap-1 border-l border-slate-200 pl-2.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-blue-600 text-white text-[8px] font-black flex items-center justify-center">Z</span>제로페이
+                    </span>
+                </div>
+
+                <!-- 지도 뷰 컨트롤 버튼 -->
+                <div class="flex items-center gap-1.5 pointer-events-auto">
+                    <button id="mapLayerToggleBtn" onclick="cycleBaseMapLayer()" class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl shadow-md border border-slate-200/80 transition flex items-center gap-1.5" title="지도 스타일 전환 (구글 지도 / 위성 지도 / Esri 도로 / Esri 지형)">
+                        <i class="fa-solid fa-layer-group text-blue-600"></i>
+                        <span id="mapLayerLabel">구글 지도</span>
+                    </button>
+                    <button onclick="fitMapToRoute()" class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl shadow-md border border-slate-200/80 transition flex items-center gap-1.5" title="내 루트 전체 보기">
+                        <i class="fa-solid fa-route text-emerald-600"></i>
+                        <span>내 루트 보기</span>
+                    </button>
+                    <button onclick="resetMapView()" class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl shadow-md border border-slate-200/80 transition flex items-center gap-1.5" title="합천 전체 보기">
+                        <i class="fa-solid fa-expand text-slate-600"></i>
+                        <span class="hidden sm:inline">합천 전체</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 지도 하단 실시간 이동시간 플로팅 카드 (루트가 2곳 이상일 때 표시) -->
+            <div id="mapFloatingSummary" class="hidden absolute bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 z-[400] bg-slate-900/95 backdrop-blur-md text-white px-4 py-2.5 rounded-2xl shadow-xl border border-white/15 flex items-center gap-3 sm:gap-4 max-w-[92%] cursor-pointer hover:bg-slate-900 transition" onclick="openRouteViewFromMap()">
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                        <i class="fa-solid fa-car-side"></i>
+                    </div>
+                    <div>
+                        <p class="text-[10px] text-slate-400 leading-none mb-0.5">총 차량 이동시간</p>
+                        <p id="mapFloatTime" class="text-sm font-extrabold text-emerald-300 leading-tight">0분</p>
+                    </div>
+                </div>
+                <div class="h-7 w-px bg-white/15 shrink-0"></div>
+                <div class="min-w-0">
+                    <p id="mapFloatDist" class="text-xs font-bold text-white truncate">0.0 km · 0곳 경유</p>
+                    <p class="text-[10px] text-slate-300 truncate">클릭하여 구간별 이동시간 보기</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 모바일 전용 하단 네비게이션 바 -->
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 z-40 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <button id="mobNav-search" onclick="setMobileView('search')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-emerald-600 font-bold">
+            <i class="fa-solid fa-magnifying-glass text-base mb-0.5"></i>
+            <span class="text-[10px]">검색</span>
+        </button>
+        <button id="mobNav-map" onclick="setMobileView('map')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-medium">
+            <i class="fa-solid fa-map text-base mb-0.5"></i>
+            <span class="text-[10px]">지도</span>
+        </button>
+        <button id="mobNav-route" onclick="setMobileView('route')" class="mob-nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-medium">
+            <i class="fa-solid fa-route text-base mb-0.5"></i>
+            <span class="text-[10px]">내 루트</span>
+            <span id="mobRouteBadge" class="hidden absolute top-0.5 right-3 bg-emerald-600 text-white text-[9px] font-extrabold px-1.5 rounded-full">0</span>
+        </button>
+        <button id="mobNav-ai" onclick="setMobileView('ai')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 font-medium">
+            <i class="fa-solid fa-wand-magic-sparkles text-base mb-0.5 text-amber-500"></i>
+            <span class="text-[10px]">AI 코스</span>
+        </button>
+    </nav>
+
+    <!-- 토스트 알림 (목적지 클릭 시 루트 추가 + AI 코스 바로가기 제공) -->
+    <div id="toastContainer" class="fixed bottom-16 lg:bottom-6 right-4 z-[1000] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- 커스텀 확인 모달 (루트 초기화용, alert/confirm 대체) -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-[1100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl border border-slate-100">
+            <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3 text-lg">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-slate-900 text-center mb-1">여행 루트를 비울까요?</h3>
+            <p class="text-xs text-slate-500 text-center mb-4">현재 담아둔 모든 목적지와 이동시간 기록이 초기화됩니다.</p>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeConfirmModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">취소</button>
+                <button onclick="confirmClearRoute()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition">모두 비우기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 1. 합천 실제 주요 관광지 / 식당 / 카페 데이터베이스 (실제 좌표 & 제로페이 정보)
+         * ===================================================================== */
+        const INITIAL_PLACES = [
+            // --- 관광지 (Attractions) ---
+            {
+                id: 'haeinsa',
+                name: '해인사 (팔만대장경)',
+                category: 'attraction',
+                address: '경남 합천군 가야면 해인사길 122',
+                lat: 35.8014,
+                lng: 128.0981,
+                rating: 4.7,
+                stayMinutes: 90,
+                zeroPay: 'unsupported',
+                zeroPayNote: '사찰·문화재 관람 및 공영주차장 (현금/카드 권장)',
+                elderFriendly: true,
+                elderTip: '매표소~일주문 구간 완만한 숲길, 성보박물관 주차장 이용 시 도보 단축',
+                description: '유네스코 세계기록유산 팔만대장경이 보관된 천년 고찰. 가야산 맑은 공기와 고즈넉한 산사가 어르신들께 최고 인기입니다.'
+            },
+            {
+                id: 'imagethemepark',
+                name: '합천영상테마파크',
+                category: 'attraction',
+                address: '경남 합천군 용주면 합천호수로 757',
+                lat: 35.5494,
+                lng: 128.0736,
+                rating: 4.4,
+                stayMinutes: 90,
+                zeroPay: 'supported',
+                zeroPayNote: '입장료 환원 합천사랑상품권 및 제로페이 연계 가능',
+                elderFriendly: true,
+                elderTip: '열린관광지(무장애 보행로), 휠체어·전기카트 및 청와대 모노레일 운행!',
+                description: '1920~80년대 추억의 거리를 재현한 국내 대표 촬영지. 어머니·장모님과 옛 시절 이야기를 나누며 사진 찍기 좋습니다.'
+            },
+            {
+                id: 'cheongwadae',
+                name: '청와대 세트장 & 분재공원',
+                category: 'attraction',
+                address: '경남 합천군 용주면 합천호수로 757 (테마파크 내)',
+                lat: 35.5468,
+                lng: 128.0672,
+                rating: 4.5,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '영상테마파크 통합권 및 내부 매점 제로페이 가능',
+                elderFriendly: true,
+                elderTip: '모노레일 탑승으로 오르막 없이 편하게 이동, 실내 분재온실 관람 추천',
+                description: '실제 청와대의 68% 크기로 정교하게 재현한 세트장과 아기자기한 정원·분재온실이 어우러진 명소입니다.'
+            },
+            {
+                id: 'hwangmaesan',
+                name: '황매산 군립공원 (정상주차장)',
+                category: 'attraction',
+                address: '경남 합천군 가회면 황매산공원길 331',
+                lat: 35.4892,
+                lng: 127.9774,
+                rating: 4.7,
+                stayMinutes: 80,
+                zeroPay: 'check',
+                zeroPayNote: '주차요금 카드결제 위주, 숲속 매점·식당 일부 제로페이 가능',
+                elderFriendly: true,
+                elderTip: '해발 850m 정상 주차장까지 차량 진입 가능! 평탄한 무장애 데크길 조성',
+                description: '차로 정상 근처까지 올라가 탁 트인 억새·철쭉 군락지와 산능선을 감상할 수 있어 어르신 만족도가 매우 높습니다.'
+            },
+            {
+                id: 'daejanggyeong',
+                name: '대장경테마파크',
+                category: 'attraction',
+                address: '경남 합천군 가야면 가야산로 1160',
+                lat: 35.7582,
+                lng: 128.1204,
+                rating: 4.3,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이/합천사랑상품권 이용 가능',
+                elderFriendly: true,
+                elderTip: '실내 전시관 위주(냉난방 완비), 엘리베이터 및 휴게 벤치 잘 갖춰짐',
+                description: '팔만대장경의 역사와 제작 과정을 입체 영상과 전시로 편안하게 관람할 수 있는 실내 테마 공간입니다.'
+            },
+            {
+                id: 'sorigil',
+                name: '가야산 소리길 (길상암~영산교)',
+                category: 'attraction',
+                address: '경남 합천군 가야면 치인리 일원',
+                lat: 35.7745,
+                lng: 128.1095,
+                rating: 4.8,
+                stayMinutes: 50,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 개방 자연 탐방로',
+                elderFriendly: true,
+                elderTip: '전 구간 완주 대신 길상암~영산교 약 800m 평탄 데크 구간만 산책 추천',
+                description: '맑은 홍류동 계곡 물소리와 소나무 숲길을 따라 걷는 대한민국 대표 힐링 산책로입니다.'
+            },
+            {
+                id: 'jeongyangneup',
+                name: '정양늪 생태공원',
+                category: 'attraction',
+                address: '경남 합천군 대양면 정양리 151',
+                lat: 35.5349,
+                lng: 128.1872,
+                rating: 4.4,
+                stayMinutes: 50,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 입장 생태공원 (인근 상점 제로페이 가능)',
+                elderFriendly: true,
+                elderTip: '완벽한 평지 나무 데크길, 무릎 부담 없이 30~40분 산책하기 딱 좋음',
+                description: '고즈넉한 습지 풍경과 철새, 수생식물을 평탄한 산책 데크 위에서 여유롭게 감상할 수 있는 숨은 명소입니다.'
+            },
+            {
+                id: 'hapcheondam',
+                name: '합천댐 물문화관 & 합천호 드라이브',
+                category: 'attraction',
+                address: '경남 합천군 대병면 회양관광단지길 16',
+                lat: 35.5318,
+                lng: 128.0315,
+                rating: 4.4,
+                stayMinutes: 45,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 관람 (주변 회양관광단지 식당·카페 제로페이 가능)',
+                elderFriendly: true,
+                elderTip: '주차 바로 앞 전망대, 호수 백리길 드라이브 코스와 연계 추천',
+                description: '푸른 합천호와 웅장한 댐 전경을 한눈에 담을 수 있는 드라이브 명소입니다.'
+            },
+            {
+                id: 'hapcheonmuseum',
+                name: '합천박물관 & 옥전고분군',
+                category: 'attraction',
+                address: '경남 합천군 쌍책면 황강옥전로 1558',
+                lat: 35.5886,
+                lng: 128.2745,
+                rating: 4.5,
+                stayMinutes: 60,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 입장 공립박물관',
+                elderFriendly: true,
+                elderTip: '주차장 넓고 실내 관람 쾌적, 세계유산 옥전고분군 산책로 완만함',
+                description: '유네스코 세계유산 다라국 옥전고분군과 황금빛 가야 유물을 한자리에서 만날 수 있습니다.'
+            },
+            {
+                id: 'hambyeokru',
+                name: '함벽루 (황강 절벽 누각)',
+                category: 'attraction',
+                address: '경남 합천군 합천읍 합천리 1018',
+                lat: 35.5621,
+                lng: 128.1684,
+                rating: 4.4,
+                stayMinutes: 30,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 관람 문화재',
+                elderFriendly: false,
+                elderTip: '누각으로 올라가는 짧은 돌계단이 있어 천천히 이동 권장',
+                description: '황강 물줄기가 감싸 도는 절벽 위 고풍스러운 누각으로, 합천읍 식사 후 가볍게 들르기 좋습니다.'
+            },
+            {
+                id: 'sinsoyang',
+                name: '신소양체육공원 (황강 산책로)',
+                category: 'attraction',
+                address: '경남 합천군 합천읍 영창리 898',
+                lat: 35.5724,
+                lng: 128.1512,
+                rating: 4.5,
+                stayMinutes: 40,
+                zeroPay: 'unsupported',
+                zeroPayNote: '무료 개방 공원',
+                elderFriendly: true,
+                elderTip: '넓은 무료 주차장과 평탄한 강변 꽃길, 가족 단체 사진 명소',
+                description: '계절마다 꽃과 강바람이 어우러지는 합천읍 대표 평지 산책 공원입니다.'
+            },
+            {
+                id: 'odosan',
+                name: '오도산 치유의 숲',
+                category: 'attraction',
+                address: '경남 합천군 봉산면 오도산휴양로 398',
+                lat: 35.6761,
+                lng: 128.0558,
+                rating: 4.6,
+                stayMinutes: 70,
+                zeroPay: 'check',
+                zeroPayNote: '체험 프로그램 예약 및 현장 확인 권장',
+                elderFriendly: true,
+                elderTip: '소나무 숲 무장애 데크길과 족욕/차 테라피 프로그램 운영',
+                description: '울창한 소나무 숲 속에서 피톤치드를 마시며 어르신들과 조용히 휴식하기 좋은 치유 공간입니다.'
+            },
+
+            // --- 식당/맛집 (Restaurants) ---
+            {
+                id: 'hyangwon',
+                name: '향원식당 (해인사 산채한정식)',
+                category: 'restaurant',
+                address: '경남 합천군 가야면 치인1길 9-1',
+                lat: 35.7864,
+                lng: 128.1016,
+                rating: 4.7,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '입식 테이블, 자극적이지 않고 정갈한 산채나물·더덕구이 정식',
+                description: '해인사 인근에서 손꼽히는 산채한정식 맛집. 신선한 가야산 나물 반찬이 어머니·장모님 입맛에 딱 맞습니다.'
+            },
+            {
+                id: 'gobau',
+                name: '고바우식당 (더덕구이·산채정식)',
+                category: 'restaurant',
+                address: '경남 합천군 가야면 치인1길 13-5',
+                lat: 35.7868,
+                lng: 128.1022,
+                rating: 4.3,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '프라이빗 룸 보유, 가족 모임 식사에 적합',
+                description: '구수한 된장찌개와 향긋한 더덕구이, 풍성한 산채정식으로 사랑받는 해인사 대표 식당입니다.'
+            },
+            {
+                id: 'samga_hanwoo',
+                name: '삼가식육식당 (삼가 한우)',
+                category: 'restaurant',
+                address: '경남 합천군 삼가면 일부5길 14',
+                lat: 35.4126,
+                lng: 128.1225,
+                rating: 4.3,
+                stayMinutes: 70,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '전용 주차장 완비, 부드러운 한우 구이와 진한 된장찌개 인기',
+                description: '합천 황토한우로 유명한 삼가 한우거리의 대표적인 식육식당입니다. 어르신 보양식으로 제격입니다.'
+            },
+            {
+                id: 'daega_hanwoo',
+                name: '대가식육식당 (삼가 한우)',
+                category: 'restaurant',
+                address: '경남 합천군 삼가면 삼가중앙길 24-7',
+                lat: 35.4138,
+                lng: 128.1211,
+                rating: 4.4,
+                stayMinutes: 70,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '가성비 좋은 한우 모듬·육회, 깔끔한 실내 좌석',
+                description: '현지인 추천이 많은 삼가 한우 전문점으로, 부드러운 육질과 구수한 된장찌개가 일품입니다.'
+            },
+            {
+                id: 'daesik_hanwoo',
+                name: '대식한우명가 본점',
+                category: 'restaurant',
+                address: '경남 합천군 용주면 황계폭포로 42',
+                lat: 35.5525,
+                lng: 128.0982,
+                rating: 4.5,
+                stayMinutes: 70,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '영상테마파크에서 차로 5분 거리! 넓은 주차장과 쾌적한 홀',
+                description: '합천영상테마파크 관람 후 가장 편하게 들를 수 있는 프리미엄 합천 한우 구이 및 갈비탕 맛집입니다.'
+            },
+            {
+                id: 'cheongrim',
+                name: '청림식당 (능이한우버섯전골)',
+                category: 'restaurant',
+                address: '경남 합천군 야로면 가야산로 564',
+                lat: 35.7224,
+                lng: 128.1496,
+                rating: 4.6,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '뜨끈하고 깊은 국물의 능이버섯전골, 어르신 건강식으로 강력 추천',
+                description: '해인사·대장경테마파크 오가는 길에 들르기 좋은 능이한우버섯전골 현지인 찐맛집입니다.'
+            },
+            {
+                id: 'soonhalmeoni',
+                name: '순할머니손칼국수 합천본점',
+                category: 'restaurant',
+                address: '경남 합천군 합천읍 충효로 113',
+                lat: 35.5681,
+                lng: 128.1691,
+                rating: 4.2,
+                stayMinutes: 45,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '부드러운 손반죽 면과 고소한 들깨칼국수, 소화 잘되는 한 끼',
+                description: '직접 손으로 밀어 만든 쫄깃한 면발과 진한 들깨·닭칼국수가 유명한 합천읍 대표 노포입니다.'
+            },
+            {
+                id: 'yukmyeon',
+                name: '육면 (갈비탕·냉면 뷰맛집)',
+                category: 'restaurant',
+                address: '경남 합천군 합천읍 서산길 17-80',
+                lat: 35.5698,
+                lng: 128.1585,
+                rating: 4.4,
+                stayMinutes: 55,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '깔끔하고 탁 트인 실내·테라스, 주차 공간 넉넉함',
+                description: '진한 갈비탕과 깔끔한 냉면을 탁 트인 합천 들녘 풍경과 함께 즐길 수 있는 가족 외식 맛집입니다.'
+            },
+            {
+                id: 'eunseong_gukbap',
+                name: '은성순대국밥 (합천읍)',
+                category: 'restaurant',
+                address: '경남 합천군 합천읍 옥산로 45',
+                lat: 35.5669,
+                lng: 128.1662,
+                rating: 4.3,
+                stayMinutes: 45,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '아침·점심 든든하고 깔끔한 국물, 회전율 빠름',
+                description: '잡내 없이 깔끔하고 구수한 국물로 합천 주민들이 즐겨 찾는 순대·돼지국밥 맛집입니다.'
+            },
+
+            // --- 카페 (Cafes) ---
+            {
+                id: 'motorrad',
+                name: '카페 모토라드 합천 (베이커리)',
+                category: 'cafe',
+                address: '경남 합천군 대병면 합천호수로 525',
+                lat: 35.5356,
+                lng: 128.0342,
+                rating: 4.5,
+                stayMinutes: 60,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '대형 주차장, 편안한 소파석, 통창으로 펼쳐지는 합천호 호수 뷰',
+                description: '합천호 바로 앞에 자리한 대형 베이커리 카페. 맛있는 빵과 커피를 마시며 호수 풍경을 여유롭게 감상하기 좋습니다.'
+            },
+            {
+                id: 'lowfull',
+                name: '로우풀 (합천호 뷰 카페)',
+                category: 'cafe',
+                address: '경남 합천군 대병면 회양리 700-30',
+                lat: 35.5332,
+                lng: 128.0278,
+                rating: 4.6,
+                stayMinutes: 55,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '조용하고 세련된 분위기, 호수 전망 좌석에서 차 한 잔 쉬어가기 좋음',
+                description: '합천호의 잔잔한 물결이 내려다보이는 감성 디저트 카페로, 드라이브 중 휴식처로 인기가 많습니다.'
+            },
+            {
+                id: 'smilda',
+                name: '스밀다 (쌀라떼·디저트 카페)',
+                category: 'cafe',
+                address: '경남 합천군 합천읍 충효로 56',
+                lat: 35.5658,
+                lng: 128.1674,
+                rating: 4.8,
+                stayMinutes: 50,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '달지 않고 고소한 쌀라떼와 쌀휘낭시에 — 어머니·장모님 취향 저격!',
+                description: '합천읍의 아늑한 감성 카페. 국산 쌀로 만든 고소한 음료와 부드러운 구움과자가 어르신들께 호평받습니다.'
+            },
+            {
+                id: 'haeinsa_tea',
+                name: '가야산 전통찻집 다원',
+                category: 'cafe',
+                address: '경남 합천군 가야면 해인사길 85',
+                lat: 35.7921,
+                lng: 128.0998,
+                rating: 4.5,
+                stayMinutes: 50,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '커피 대신 대추차·쌍화차·오미자차 등 따뜻한 전통차 메뉴 풍부',
+                description: '해인사 산책 후 따뜻한 수제 대추차와 한과를 즐기며 피로를 풀 수 있는 전통 찻집입니다.'
+            },
+            {
+                id: 'florian',
+                name: '카페 플로리안 (황강 정원 뷰)',
+                category: 'cafe',
+                address: '경남 합천군 합천읍 강변로 42',
+                lat: 35.5592,
+                lng: 128.1618,
+                rating: 4.4,
+                stayMinutes: 50,
+                zeroPay: 'supported',
+                zeroPayNote: '제로페이 · 합천사랑상품권 가맹점',
+                elderFriendly: true,
+                elderTip: '1층 평지 출입 및 예쁜 정원 산책 가능, 주차 편리',
+                description: '황강변의 탁 트인 전망과 아기자기한 정원이 어우러져 가족 모두가 편안히 담소 나누기 좋은 카페입니다.'
+            }
+        ];
+
+        /* =====================================================================
+         * 2. 앱 상태 관리 (State)
+         * ===================================================================== */
+        const state = {
+            places: [...INITIAL_PLACES],
+            routeIds: [],              // 순서대로 담긴 목적지 ID 목록
+            routeLegs: [],             // 구간별 이동 정보 [{ distanceKm, durationMin, source, geometry }]
+            routeGeometry: null,       // 전체 도로 polyline 좌표 배열 [[lat, lng], ...]
+            routingSource: 'osrm',     // 'osrm' | 'estimate'
+            categoryFilter: 'all',     // 'all' | 'attraction' | 'restaurant' | 'cafe'
+            zeroPayOnly: false,
+            elderOnly: false,
+            activePanelTab: 'search',  // 'search' | 'route' | 'ai'
+            mobileView: 'search',      // 'search' | 'map' | 'route' | 'ai'
+            selectedAiAnchorId: 'imagethemepark',
+            selectedAiStyle: 'daytrip',
+            lastAiCourse: null,        // AI가 생성한 최근 코스 객체
+            isCalculatingRoute: false
+        };
+
+        // Leaflet 전역 객체
+        let map = null;
+        let baseLayers = {};
+        let currentBaseLayerKey = 'googleRoad';
+        let activeBaseLayer = null;
+        let markersLayer = null;
+        let routeLineLayer = null;
+        let legLabelsLayer = null;
+        const markerById = new Map();
+        let pendingMapAction = null;
+
+        // 좌표 및 지도 컨테이너 크기 유효성 검사 헬퍼
+        function isValidCoord(lat, lng) {
+            return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng);
+        }
+
+        function isMapVisibleAndSized() {
+            if (!map) return false;
+            const container = map.getContainer();
+            if (!container || container.offsetWidth === 0 || container.offsetHeight === 0) return false;
+            map.invalidateSize(false);
+            const size = map.getSize();
+            return Boolean(size && size.x > 0 && size.y > 0);
+        }
+
+        function safeFlyTo(lat, lng, zoom, options = { duration: 0.6 }, openPopupPlaceId = null) {
+            const numLat = Number(lat);
+            const numLng = Number(lng);
+            if (!isValidCoord(numLat, numLng)) return;
+
+            const safeZoom = Number.isFinite(zoom) ? zoom : 12;
+            if (!isMapVisibleAndSized()) {
+                // 지도가 숨겨져 있을 때(모바일/좁은 화면)는 이동 요청을 저장했다가 지도를 열 때 적용
+                pendingMapAction = { type: 'flyTo', lat: numLat, lng: numLng, zoom: safeZoom, openPopupPlaceId };
+                return;
+            }
+
+            map.flyTo([numLat, numLng], safeZoom, options);
+            if (openPopupPlaceId) {
+                const m = markerById.get(openPopupPlaceId);
+                if (m) m.openPopup();
+            }
+        }
+
+        function safeFitBounds(pts, options = { padding: [55, 55], maxZoom: 13 }) {
+            const validPts = (pts || [])
+                .map(pt => Array.isArray(pt) ? [Number(pt[0]), Number(pt[1])] : null)
+                .filter(pt => pt && isValidCoord(pt[0], pt[1]));
+
+            if (validPts.length === 0) return;
+
+            if (!isMapVisibleAndSized()) {
+                pendingMapAction = { type: 'fitBounds', pts: validPts, options };
+                return;
+            }
+
+            if (validPts.length === 1) {
+                map.flyTo(validPts[0], 13, { duration: 0.8 });
+            } else {
+                map.fitBounds(L.latLngBounds(validPts), options);
+            }
+        }
+
+        function flushPendingMapAction() {
+            if (!isMapVisibleAndSized()) return;
+            if (!pendingMapAction) return;
+
+            const action = pendingMapAction;
+            pendingMapAction = null;
+
+            if (action.type === 'flyTo') {
+                map.setView([action.lat, action.lng], action.zoom, { animate: false });
+                if (action.openPopupPlaceId) {
+                    const m = markerById.get(action.openPopupPlaceId);
+                    if (m) m.openPopup();
+                }
+            } else if (action.type === 'fitBounds') {
+                if (action.pts.length === 1) {
+                    map.setView(action.pts[0], 13, { animate: false });
+                } else {
+                    map.fitBounds(L.latLngBounds(action.pts), { ...action.options, animate: false });
+                }
+            }
+        }
+
+        /* =====================================================================
+         * 3. 초기화 (window.onload)
+         * ===================================================================== */
+        window.onload = function () {
+            loadSavedState();
+            initMap();
+            populateAiAnchorSelect();
+            renderPlaceList();
+            renderRouteList();
+            renderMapMarkers();
+            if (state.routeIds.length >= 2) {
+                recalculateRouteTravelTimes();
+            } else {
+                updateSummaryHeaders();
+            }
+        };
+
+        function loadSavedState() {
+            try {
+                const savedPlaces = localStorage.getItem('hapcheon_custom_places_v1');
+                if (savedPlaces) {
+                    const custom = JSON.parse(savedPlaces);
+                    if (Array.isArray(custom)) {
+                        custom.forEach(p => {
+                            const lat = Number(p?.lat);
+                            const lng = Number(p?.lng);
+                            if (p && p.id && isValidCoord(lat, lng) && !state.places.some(existing => existing.id === p.id)) {
+                                state.places.push({ ...p, lat, lng });
+                            }
+                        });
+                    }
+                }
+                const savedRoute = localStorage.getItem('hapcheon_route_ids_v1');
+                if (savedRoute) {
+                    const parsed = JSON.parse(savedRoute);
+                    if (Array.isArray(parsed)) {
+                        state.routeIds = parsed.filter(id => state.places.some(p => p.id === id));
+                    }
+                }
+            } catch (e) {
+                console.warn('저장된 여행 데이터 불러오기 건너뜀:', e);
+            }
+        }
+
+        function saveStateToStorage() {
+            try {
+                localStorage.setItem('hapcheon_route_ids_v1', JSON.stringify(state.routeIds));
+                const customPlaces = state.places.filter(p => p.isCustom);
+                localStorage.setItem('hapcheon_custom_places_v1', JSON.stringify(customPlaces));
+            } catch (e) {
+                // 스토리지 제한 시 무시
+            }
+        }
+
+        /* =====================================================================
+         * 4. Leaflet 지도 초기화 및 마커/루트 렌더링
+         * ===================================================================== */
+        function initMap() {
+            map = L.map('map', {
+                center: [35.585, 128.115], // 합천군 중심
+                zoom: 12,
+                zoomControl: false
+            });
+
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            // 샌드박스/미리보기 환경에서도 차단 없이 한글 지명이 표시되는 지도 타일 구성
+            baseLayers = {
+                googleRoad: {
+                    label: '구글 지도',
+                    layer: L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=ko&x={x}&y={y}&z={z}', {
+                        subdomains: ['0', '1', '2', '3'],
+                        attribution: '&copy; Google Maps',
+                        maxZoom: 20
+                    })
+                },
+                googleHybrid: {
+                    label: '위성 지도',
+                    layer: L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&hl=ko&x={x}&y={y}&z={z}', {
+                        subdomains: ['0', '1', '2', '3'],
+                        attribution: '&copy; Google Maps',
+                        maxZoom: 20
+                    })
+                },
+                esriStreet: {
+                    label: 'Esri 도로',
+                    layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri',
+                        maxZoom: 19
+                    })
+                },
+                esriTopo: {
+                    label: 'Esri 지형',
+                    layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri',
+                        maxZoom: 19
+                    })
+                }
+            };
+
+            // 기본 구글 타일 로드 실패 시 자동으로 Esri 도로 지도로 폴백
+            let googleErrorCount = 0;
+            baseLayers.googleRoad.layer.on('tileerror', () => {
+                googleErrorCount++;
+                if (googleErrorCount >= 4 && currentBaseLayerKey === 'googleRoad') {
+                    setBaseMapLayer('esriStreet');
+                }
+            });
+
+            setBaseMapLayer('googleRoad');
+
+            routeLineLayer = L.layerGroup().addTo(map);
+            legLabelsLayer = L.layerGroup().addTo(map);
+            markersLayer = L.layerGroup().addTo(map);
+        }
+
+        function setBaseMapLayer(key) {
+            if (!map || !baseLayers[key]) return;
+            if (activeBaseLayer) {
+                map.removeLayer(activeBaseLayer);
+            }
+            currentBaseLayerKey = key;
+            activeBaseLayer = baseLayers[key].layer;
+            activeBaseLayer.addTo(map);
+
+            const labelEl = document.getElementById('mapLayerLabel');
+            if (labelEl) {
+                labelEl.textContent = baseLayers[key].label;
+            }
+        }
+
+        function cycleBaseMapLayer() {
+            const order = ['googleRoad', 'googleHybrid', 'esriStreet', 'esriTopo'];
+            const nextKey = order[(order.indexOf(currentBaseLayerKey) + 1) % order.length];
+            setBaseMapLayer(nextKey);
+        }
+
+        function getCategoryStyle(category) {
+            switch (category) {
+                case 'restaurant':
+                    return { color: '#f97316', bgClass: 'bg-orange-500', softBg: 'bg-orange-50 text-orange-700 border-orange-200', icon: 'fa-utensils', label: '식당/맛집' };
+                case 'cafe':
+                    return { color: '#9333ea', bgClass: 'bg-purple-600', softBg: 'bg-purple-50 text-purple-700 border-purple-200', icon: 'fa-mug-hot', label: '카페' };
+                default:
+                    return { color: '#10b981', bgClass: 'bg-emerald-500', softBg: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: 'fa-mountain-sun', label: '관광지' };
+            }
+        }
+
+        function getZeroPayBadgeHtml(zeroPay, compact = false) {
+            if (zeroPay === 'supported') {
+                return `<span class="inline-flex items-center gap-1 ${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'} rounded-md font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                    <span class="w-3.5 h-3.5 rounded-full bg-blue-600 text-white text-[8px] font-black flex items-center justify-center">Z</span>
+                    제로페이 가능
+                </span>`;
+            } else if (zeroPay === 'unsupported') {
+                return `<span class="inline-flex items-center gap-1 ${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'} rounded-md font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                    <i class="fa-solid fa-ban text-[9px]"></i>
+                    제로페이 미지원
+                </span>`;
+            }
+            return `<span class="inline-flex items-center gap-1 ${compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]'} rounded-md font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <i class="fa-solid fa-circle-question text-[9px]"></i>
+                제로페이 확인필요
+            </span>`;
+        }
+
+        // 장소별 구글 안내 페이지(사진·소개) 및 구글 지도(리뷰·영업시간) 링크 생성
+        function getPlaceGoogleLinks(place) {
+            const cleanName = String(place?.name || '')
+                .replace(/\s*\([^)]*\)/g, '')
+                .replace(/&/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const regionPrefix = cleanName.includes('합천') ? '경남 ' : '경남 합천 ';
+            const baseQuery = `${regionPrefix}${cleanName}`.trim();
+
+            return {
+                // 구글 관광지/장소 안내 페이지 (사진, 소개, 영업정보, 관련 정보)
+                guideUrl: `https://www.google.com/search?q=${encodeURIComponent(baseQuery)}`,
+                // 구글 지도 장소 상세 페이지 (사진 갤러리, 리뷰, 로드뷰)
+                mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(baseQuery)}`
+            };
+        }
+
+        function renderMapMarkers() {
+            if (!markersLayer) return;
+            markersLayer.clearLayers();
+            markerById.clear();
+
+            const filtered = getFilteredPlaces();
+            // 루트에 포함된 장소는 필터와 무관하게 항상 지도에 표시
+            const visibleMap = new Map();
+            filtered.forEach(p => visibleMap.set(p.id, p));
+            state.routeIds.forEach(id => {
+                const p = state.places.find(x => x.id === id);
+                if (p) visibleMap.set(p.id, p);
+            });
+
+            visibleMap.forEach(place => {
+                if (!isValidCoord(Number(place.lat), Number(place.lng))) return;
+                const routeIndex = state.routeIds.indexOf(place.id);
+                const isInRoute = routeIndex !== -1;
+                const cat = getCategoryStyle(place.category);
+
+                let iconHtml = '';
+                let iconSize = [32, 32];
+
+                if (isInRoute) {
+                    iconSize = [36, 36];
+                    iconHtml = `
+                        <div class="custom-pin route-number-pin" style="width:36px;height:36px;">
+                            ${routeIndex + 1}
+                            ${place.zeroPay === 'supported' ? '<span class="zp-dot" title="제로페이 가능">Z</span>' : ''}
+                        </div>
+                    `;
+                } else {
+                    iconHtml = `
+                        <div class="custom-pin" style="width:30px;height:30px;background:${cat.color};color:white;font-size:13px;">
+                            <i class="fa-solid ${cat.icon}"></i>
+                            ${place.zeroPay === 'supported' ? '<span class="zp-dot" title="제로페이 가능">Z</span>' : ''}
+                        </div>
+                    `;
+                }
+
+                const marker = L.marker([place.lat, place.lng], {
+                    icon: L.divIcon({
+                        className: 'custom-leaflet-div-icon',
+                        html: iconHtml,
+                        iconSize: iconSize,
+                        iconAnchor: [iconSize[0] / 2, iconSize[1] / 2],
+                        popupAnchor: [0, -iconSize[1] / 2 - 4]
+                    }),
+                    zIndexOffset: isInRoute ? 500 + routeIndex : 100
+                });
+
+                const { guideUrl, mapsUrl } = getPlaceGoogleLinks(place);
+
+                const popupHtml = `
+                    <div class="p-3.5 bg-white">
+                        <div class="flex items-start justify-between gap-2 mb-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${cat.softBg}">${cat.label}</span>
+                            ${getZeroPayBadgeHtml(place.zeroPay, true)}
+                        </div>
+                        <h4 class="font-extrabold text-slate-900 text-sm mb-0.5 leading-snug">${escapeHtml(place.name)}</h4>
+                        <p class="text-[11px] text-slate-500 mb-1.5"><i class="fa-solid fa-location-dot mr-1 text-slate-400"></i>${escapeHtml(place.address)}</p>
+                        ${place.description ? `
+                            <p class="text-[11px] text-slate-600 leading-relaxed mb-2">${escapeHtml(place.description)}</p>
+                        ` : ''}
+                        ${place.elderTip ? `
+                            <div class="bg-emerald-50 text-emerald-800 text-[11px] px-2.5 py-1.5 rounded-lg mb-2.5 leading-snug">
+                                <i class="fa-solid fa-heart text-emerald-600 mr-1"></i>${escapeHtml(place.elderTip)}
+                            </div>
+                        ` : ''}
+                        <div class="grid grid-cols-2 gap-1.5 mb-2">
+                            <button onclick="toggleRoutePlace('${place.id}')" class="py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${isInRoute ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                                <i class="fa-solid ${isInRoute ? 'fa-minus' : 'fa-plus'}"></i>
+                                ${isInRoute ? `루트 제외 (${routeIndex + 1}번)` : '루트에 추가'}
+                            </button>
+                            <button onclick="openAiCourseForPlace('${place.id}')" class="py-2 px-2 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
+                                AI 코스 추천
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-100">
+                            <a href="${guideUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2 rounded-xl text-[11px] font-bold bg-blue-600 hover:bg-blue-700 !text-white transition flex items-center justify-center gap-1 shadow-xs">
+                                <i class="fa-brands fa-google"></i>
+                                <span>자세히 보기</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                            </a>
+                            <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-2 rounded-xl text-[11px] font-bold bg-blue-50 hover:bg-blue-100 !text-blue-700 border border-blue-200 transition flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-images"></i>
+                                <span>사진·리뷰</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                            </a>
+                        </div>
+                    </div>
+                `;
+
+                marker.bindPopup(popupHtml);
+                marker.addTo(markersLayer);
+                markerById.set(place.id, marker);
+            });
+        }
+
+        function drawRouteOnMap() {
+            if (!routeLineLayer || !legLabelsLayer) return;
+            routeLineLayer.clearLayers();
+            legLabelsLayer.clearLayers();
+
+            if (state.routeIds.length < 2) return;
+
+            // 실제 도로 선(OSRM)이 있으면 부드러운 실선, 없으면 직선 점선
+            const validGeometry = Array.isArray(state.routeGeometry)
+                ? state.routeGeometry.filter(pt => Array.isArray(pt) && isValidCoord(Number(pt[0]), Number(pt[1])))
+                : [];
+
+            if (validGeometry.length > 1) {
+                // 외곽선 (가독성)
+                L.polyline(validGeometry, {
+                    color: '#ffffff',
+                    weight: 8,
+                    opacity: 0.9
+                }).addTo(routeLineLayer);
+
+                L.polyline(validGeometry, {
+                    color: '#059669',
+                    weight: 4.5,
+                    opacity: 0.95
+                }).addTo(routeLineLayer);
+            } else {
+                const coords = state.routeIds
+                    .map(id => state.places.find(p => p.id === id))
+                    .filter(p => p && isValidCoord(Number(p.lat), Number(p.lng)))
+                    .map(p => [Number(p.lat), Number(p.lng)]);
+
+                if (coords.length > 1) {
+                    L.polyline(coords, {
+                        color: '#059669',
+                        weight: 4,
+                        dashArray: '8, 8',
+                        opacity: 0.85
+                    }).addTo(routeLineLayer);
+                }
+            }
+
+            // 구간별 이동시간 배지를 지도 위 중간 지점에 표시
+            state.routeLegs.forEach((leg, idx) => {
+                const fromP = state.places.find(p => p.id === state.routeIds[idx]);
+                const toP = state.places.find(p => p.id === state.routeIds[idx + 1]);
+                if (!fromP || !toP) return;
+
+                let midLat = (Number(fromP.lat) + Number(toP.lat)) / 2;
+                let midLng = (Number(fromP.lng) + Number(toP.lng)) / 2;
+
+                // OSRM 구간 geometry가 있으면 실제 도로의 정확한 중간점 사용
+                if (Array.isArray(leg.midPoint) && isValidCoord(Number(leg.midPoint[0]), Number(leg.midPoint[1]))) {
+                    midLat = Number(leg.midPoint[0]);
+                    midLng = Number(leg.midPoint[1]);
+                }
+
+                if (!isValidCoord(midLat, midLng)) return;
+
+                const labelIcon = L.divIcon({
+                    className: 'leg-label-wrapper',
+                    html: `<div class="leg-time-badge"><i class="fa-solid fa-car text-emerald-400"></i>${formatDuration(leg.durationMin)}</div>`,
+                    iconSize: [74, 24],
+                    iconAnchor: [37, 12]
+                });
+
+                L.marker([midLat, midLng], { icon: labelIcon, interactive: false, zIndexOffset: 800 }).addTo(legLabelsLayer);
+            });
+        }
+
+        function fitMapToRoute() {
+            if (!map) return;
+            if (state.routeIds.length === 0) {
+                resetMapView();
+                return;
+            }
+            const pts = state.routeIds
+                .map(id => state.places.find(p => p.id === id))
+                .filter(p => p && isValidCoord(Number(p.lat), Number(p.lng)))
+                .map(p => [Number(p.lat), Number(p.lng)]);
+
+            safeFitBounds(pts, { padding: [55, 55], maxZoom: 13 });
+        }
+
+        function resetMapView() {
+            if (!map) return;
+            safeFlyTo(35.585, 128.115, 12, { duration: 0.8 });
+        }
+
+        /* =====================================================================
+         * 5. 핵심 기능: 목적지 간 실제 도로 이동시간 계산 (OSRM + 합천 도로 보정 폴백)
+         * ===================================================================== */
+        async function recalculateRouteTravelTimes() {
+            if (state.routeIds.length < 2) {
+                state.routeLegs = [];
+                state.routeGeometry = null;
+                drawRouteOnMap();
+                renderRouteList();
+                updateSummaryHeaders();
+                return;
+            }
+
+            state.isCalculatingRoute = true;
+            document.getElementById('routeCalculatingBanner').classList.remove('hidden');
+
+            const orderedPlaces = state.routeIds
+                .map(id => state.places.find(p => p.id === id))
+                .filter(Boolean);
+
+            // OSRM API는 경도,위도(lng,lat) 순서 사용
+            const coordString = orderedPlaces.map(p => `${p.lng},${p.lat}`).join(';');
+            const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${coordString}?overview=full&geometries=geojson&steps=true`;
+
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 7000);
+                const res = await fetch(osrmUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (!res.ok) throw new Error('OSRM 응답 오류');
+                const data = await res.json();
+
+                if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    // GeoJSON [lng, lat] -> Leaflet [lat, lng]
+                    state.routeGeometry = route.geometry.coordinates.map(c => [c[1], c[0]]);
+                    state.routingSource = 'osrm';
+
+                    state.routeLegs = route.legs.map((leg) => {
+                        // 한국 산간/국도 실주행 보정 (OSRM은 신호/산길 감속을 약간 낙관적으로 잡는 경향이 있어 1.15배 보정)
+                        const rawMin = leg.duration / 60;
+                        const adjustedMin = Math.max(2, Math.round(rawMin * 1.15));
+                        const distKm = Number((leg.distance / 1000).toFixed(1));
+
+                        // 해당 leg의 중간 좌표 계산
+                        let midPoint = null;
+                        if (leg.steps && leg.steps.length > 0) {
+                            const midStep = leg.steps[Math.floor(leg.steps.length / 2)];
+                            if (midStep.maneuver && midStep.maneuver.location) {
+                                midPoint = [midStep.maneuver.location[1], midStep.maneuver.location[0]];
+                            }
+                        }
+
+                        return {
+                            distanceKm: distKm,
+                            durationMin: adjustedMin,
+                            source: 'osrm',
+                            midPoint: midPoint
+                        };
+                    });
+                } else {
+                    throw new Error('경로 미발견');
+                }
+            } catch (err) {
+                // OSRM 네트워크 제한 시 합천 지형(국도/산악도로)에 맞춘 정밀 Haversine 폴백 계산
+                state.routingSource = 'estimate';
+                state.routeGeometry = null;
+                state.routeLegs = [];
+
+                for (let i = 0; i < orderedPlaces.length - 1; i++) {
+                    const est = estimateKoreanDrivingLeg(orderedPlaces[i], orderedPlaces[i + 1]);
+                    state.routeLegs.push(est);
+                }
+            } finally {
+                state.isCalculatingRoute = false;
+                document.getElementById('routeCalculatingBanner').classList.add('hidden');
+                drawRouteOnMap();
+                renderRouteList();
+                updateSummaryHeaders();
+            }
+        }
+
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function estimateKoreanDrivingLeg(p1, p2) {
+            const straightKm = haversineKm(p1.lat, p1.lng, p2.lat, p2.lng);
+            // 합천 지역 산악·호수 도로 우회 계수 (1.38) 및 평균 주행속도 44km/h 반영
+            const roadKm = Math.max(0.4, Number((straightKm * 1.38).toFixed(1)));
+            const durationMin = Math.max(2, Math.round((roadKm / 44) * 60 + 2));
+            return {
+                distanceKm: roadKm,
+                durationMin: durationMin,
+                source: 'estimate',
+                midPoint: [(p1.lat + p2.lat) / 2, (p1.lng + p2.lng) / 2]
+            };
+        }
+
+        /* =====================================================================
+         * 6. 루트 추가/삭제/정렬 및 UI 렌더링
+         * ===================================================================== */
+        function onPlaceCardClick(placeId) {
+            const place = state.places.find(p => p.id === placeId);
+            if (!place) return;
+
+            // AI 기준 목적지도 클릭한 장소로 자동 동기화
+            state.selectedAiAnchorId = place.id;
+            const selectEl = document.getElementById('aiAnchorSelect');
+            if (selectEl) selectEl.value = place.id;
+
+            const exists = state.routeIds.includes(placeId);
+            if (!exists) {
+                state.routeIds.push(placeId);
+                saveStateToStorage();
+                renderPlaceList();
+                renderMapMarkers();
+                recalculateRouteTravelTimes();
+
+                if (map) {
+                    const currentZoom = Number.isFinite(map.getZoom()) ? map.getZoom() : 11;
+                    safeFlyTo(place.lat, place.lng, Math.max(currentZoom, 12), { duration: 0.6 }, place.id);
+                }
+
+                showToast(
+                    `<strong>${escapeHtml(place.name)}</strong>이(가) 루트 ${state.routeIds.length}번으로 추가되었습니다!`,
+                    'success',
+                    {
+                        label: '✨ AI 코스 추천',
+                        onClick: () => openAiCourseForPlace(place.id)
+                    }
+                );
+            } else {
+                // 이미 루트에 있으면 지도 포커스 + 안내 토스트
+                if (map) {
+                    safeFlyTo(place.lat, place.lng, 13, { duration: 0.6 }, place.id);
+                }
+                const idx = state.routeIds.indexOf(placeId) + 1;
+                showToast(
+                    `이미 루트 <strong>${idx}번</strong>에 담긴 장소입니다.`,
+                    'info',
+                    {
+                        label: '✨ AI 코스 추천',
+                        onClick: () => openAiCourseForPlace(place.id)
+                    }
+                );
+            }
+        }
+
+        function toggleRoutePlace(placeId, event) {
+            if (event) event.stopPropagation();
+            const place = state.places.find(p => p.id === placeId);
+            if (!place) return;
+
+            const idx = state.routeIds.indexOf(placeId);
+            if (idx === -1) {
+                onPlaceCardClick(placeId);
+            } else {
+                state.routeIds.splice(idx, 1);
+                saveStateToStorage();
+                renderPlaceList();
+                renderMapMarkers();
+                recalculateRouteTravelTimes();
+                showToast(`<strong>${escapeHtml(place.name)}</strong>을(를) 루트에서 제외했습니다.`, 'neutral');
+            }
+        }
+
+        function moveRouteItem(index, direction) {
+            const target = index + direction;
+            if (target < 0 || target >= state.routeIds.length) return;
+            const temp = state.routeIds[index];
+            state.routeIds[index] = state.routeIds[target];
+            state.routeIds[target] = temp;
+            saveStateToStorage();
+            renderPlaceList();
+            renderMapMarkers();
+            recalculateRouteTravelTimes();
+        }
+
+        // 이동시간 최소화: 첫 출발지 고정 후 최근접 이웃(Nearest Neighbor) 순서 정렬
+        function optimizeRouteOrder() {
+            if (state.routeIds.length < 3) {
+                showToast('최적 동선 정렬은 목적지가 3곳 이상일 때 사용할 수 있습니다.', 'info');
+                return;
+            }
+            const remaining = [...state.routeIds];
+            const optimized = [remaining.shift()]; // 1번 출발지 고정
+
+            while (remaining.length > 0) {
+                const lastPlace = state.places.find(p => p.id === optimized[optimized.length - 1]);
+                let bestIdx = 0;
+                let bestDist = Infinity;
+
+                remaining.forEach((id, i) => {
+                    const candidate = state.places.find(p => p.id === id);
+                    if (!candidate || !lastPlace) return;
+                    const d = haversineKm(lastPlace.lat, lastPlace.lng, candidate.lat, candidate.lng);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestIdx = i;
+                    }
+                });
+                optimized.push(remaining.splice(bestIdx, 1)[0]);
+            }
+
+            state.routeIds = optimized;
+            saveStateToStorage();
+            renderPlaceList();
+            renderMapMarkers();
+            recalculateRouteTravelTimes();
+            fitMapToRoute();
+            showToast('어르신들이 차에 오래 계시지 않도록 <strong>최단 이동 동선</strong>으로 정렬했습니다!', 'success');
+        }
+
+        function loadPresetRoute(type) {
+            if (type === 'haeinsa') {
+                state.routeIds = ['haeinsa', 'hyangwon', 'haeinsa_tea', 'daejanggyeong', 'jeongyangneup'];
+                showToast('🌿 <strong>해인사·가야산 효도 추천 코스</strong>를 불러왔습니다!', 'success');
+            } else if (type === 'lake') {
+                state.routeIds = ['imagethemepark', 'daesik_hanwoo', 'hapcheondam', 'motorrad', 'hwangmaesan'];
+                showToast('🎬 <strong>영상테마파크·합천호·황매산 드라이브 코스</strong>를 불러왔습니다!', 'success');
+            }
+            saveStateToStorage();
+            renderPlaceList();
+            renderMapMarkers();
+            recalculateRouteTravelTimes();
+            setTimeout(fitMapToRoute, 300);
+        }
+
+        function openClearConfirmModal() {
+            if (state.routeIds.length === 0) {
+                showToast('이미 루트가 비어 있습니다.', 'neutral');
+                return;
+            }
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+        }
+
+        function confirmClearRoute() {
+            closeConfirmModal();
+            state.routeIds = [];
+            state.routeLegs = [];
+            state.routeGeometry = null;
+            saveStateToStorage();
+            renderPlaceList();
+            renderMapMarkers();
+            drawRouteOnMap();
+            renderRouteList();
+            updateSummaryHeaders();
+            showToast('여행 루트를 초기화했습니다.', 'neutral');
+        }
+
+        /* =====================================================================
+         * 7. 검색 목록 & 루트 타임라인 렌더링
+         * ===================================================================== */
+        function getFilteredPlaces() {
+            const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+            return state.places.filter(p => {
+                if (state.categoryFilter !== 'all' && p.category !== state.categoryFilter) return false;
+                if (state.zeroPayOnly && p.zeroPay !== 'supported') return false;
+                if (state.elderOnly && !p.elderFriendly) return false;
+                if (q) {
+                    const hay = `${p.name} ${p.address} ${p.description} ${p.elderTip || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+        }
+
+        function renderPlaceList() {
+            const inputVal = document.getElementById('searchInput').value;
+            document.getElementById('clearSearchBtn').classList.toggle('hidden', !inputVal);
+
+            const filtered = getFilteredPlaces();
+            document.getElementById('placeCountText').textContent = `검색결과 ${filtered.length}곳`;
+
+            const container = document.getElementById('placeListContainer');
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
+                        <i class="fa-solid fa-map-pin text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm font-bold text-slate-700 mb-1">'${escapeHtml(inputVal)}' 기본 목록에 없네요!</p>
+                        <p class="text-xs text-slate-500 mb-4">구글 실시간 검색으로 합천의 모든 장소를 바로 찾아 지도에 추가할 수 있어요.</p>
+                        <button onclick="searchHapcheonPlacesLive()" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
+                            <i class="fa-brands fa-google"></i>
+                            <span>'${escapeHtml(inputVal || '합천 명소')}' 구글 실시간 검색하기</span>
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(place => {
+                const routeIndex = state.routeIds.indexOf(place.id);
+                const isInRoute = routeIndex !== -1;
+                const cat = getCategoryStyle(place.category);
+                const { guideUrl } = getPlaceGoogleLinks(place);
+
+                return `
+                    <div onclick="onPlaceCardClick('${place.id}')" class="group cursor-pointer rounded-2xl border p-3.5 transition-all ${isInRoute ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300 hover:shadow-md'}">
+                        <div class="flex items-start justify-between gap-2 mb-1.5">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                ${isInRoute ? `<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-extrabold">${routeIndex + 1}</span>` : ''}
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${cat.softBg}">
+                                    <i class="fa-solid ${cat.icon} mr-1"></i>${cat.label}
+                                </span>
+                                ${getZeroPayBadgeHtml(place.zeroPay, true)}
+                                ${place.isCustom ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200"><i class="fa-brands fa-google mr-0.5"></i>실시간</span>` : ''}
+                            </div>
+                            <span class="text-xs font-bold text-amber-500 flex items-center gap-0.5 shrink-0">
+                                <i class="fa-solid fa-star text-[10px]"></i>${place.rating ? place.rating.toFixed(1) : '4.5'}
+                            </span>
+                        </div>
+
+                        <h3 class="text-sm font-extrabold text-slate-900 group-hover:text-emerald-700 transition mb-0.5">
+                            ${escapeHtml(place.name)}
+                        </h3>
+                        <p class="text-[11px] text-slate-500 mb-1.5 truncate">
+                            <i class="fa-solid fa-location-dot text-slate-400 mr-1"></i>${escapeHtml(place.address)}
+                        </p>
+                        <p class="text-xs text-slate-600 leading-relaxed line-clamp-2 mb-2">
+                            ${escapeHtml(place.description)}
+                        </p>
+
+                        ${place.elderTip ? `
+                            <div class="flex items-start gap-1.5 text-[11px] text-emerald-800 bg-emerald-50/90 border border-emerald-100 rounded-lg px-2.5 py-1.5 mb-2.5">
+                                <i class="fa-solid fa-person-cane text-emerald-600 mt-0.5 shrink-0"></i>
+                                <span class="leading-snug">${escapeHtml(place.elderTip)}</span>
+                            </div>
+                        ` : ''}
+
+                        <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                            <button onclick="toggleRoutePlace('${place.id}', event)" class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 ${isInRoute ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
+                                <i class="fa-solid ${isInRoute ? 'fa-check' : 'fa-plus'}"></i>
+                                <span>${isInRoute ? `루트 ${routeIndex + 1}번 (제외)` : '루트 추가'}</span>
+                            </button>
+
+                            <div class="flex items-center gap-1">
+                                <a href="${guideUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition flex items-center gap-1" title="구글 안내 페이지에서 사진과 소개 자세히 보기">
+                                    <i class="fa-brands fa-google text-blue-600"></i>
+                                    <span>자세히 보기</span>
+                                </a>
+                                <button onclick="openAiCourseForPlace('${place.id}', event)" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition flex items-center gap-1" title="이 장소를 중심으로 AI가 효도 코스를 추천해 드립니다">
+                                    <i class="fa-solid fa-wand-magic-sparkles text-amber-500"></i>
+                                    <span>AI 코스</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 검색어가 있을 때 하단에 구글 실시간 확장 검색 버튼 상시 제공
+            if (inputVal.trim().length > 0) {
+                container.innerHTML += `
+                    <div class="pt-2">
+                        <button onclick="searchHapcheonPlacesLive()" class="w-full py-3 px-4 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold transition flex items-center justify-center gap-2">
+                            <i class="fa-brands fa-google text-blue-600"></i>
+                            <span>'${escapeHtml(inputVal)}' 관련 합천 장소 더 찾아보기 (구글 검색)</span>
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        function renderRouteList() {
+            const container = document.getElementById('routeListContainer');
+
+            if (state.routeIds.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 px-4">
+                        <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3 text-2xl border border-emerald-100">
+                            <i class="fa-solid fa-route"></i>
+                        </div>
+                        <h3 class="text-sm font-extrabold text-slate-800 mb-1">아직 추가된 목적지가 없어요</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed mb-5">
+                            <strong>장소 검색</strong> 탭이나 <strong>지도</strong>에서 가고 싶은 합천 장소를 클릭하면 자동으로 루트에 담기고 <strong>목적지 간 차량 이동시간</strong>이 계산됩니다.
+                        </p>
+
+                        <div class="space-y-2 text-left">
+                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">추천 효도 루트 바로 시작하기</p>
+                            <button onclick="loadPresetRoute('haeinsa')" class="w-full p-3 rounded-2xl border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 transition text-left flex items-center gap-3 shadow-xs">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 text-lg">🌿</div>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900">해인사 · 산채정식 · 정양늪 효도 코스</p>
+                                    <p class="text-[11px] text-slate-500 truncate">해인사 → 향원식당 → 전통찻집 → 대장경 → 정양늪</p>
+                                </div>
+                            </button>
+                            <button onclick="loadPresetRoute('lake')" class="w-full p-3 rounded-2xl border border-slate-200 bg-white hover:border-emerald-400 hover:bg-emerald-50/40 transition text-left flex items-center gap-3 shadow-xs">
+                                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 text-lg">🎬</div>
+                                <div class="min-w-0">
+                                    <p class="text-xs font-extrabold text-slate-900">영상테마파크 · 한우 · 합천호 · 황매산</p>
+                                    <p class="text-[11px] text-slate-500 truncate">테마파크 → 대식한우 → 합천댐 → 모토라드 → 황매산</p>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            let html = '<div class="space-y-1">';
+
+            state.routeIds.forEach((id, idx) => {
+                const place = state.places.find(p => p.id === id);
+                if (!place) return;
+                const cat = getCategoryStyle(place.category);
+                const { guideUrl } = getPlaceGoogleLinks(place);
+
+                // 목적지 카드
+                html += `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs hover:border-emerald-300 transition">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-7 h-7 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                                ${idx + 1}
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${cat.softBg}">${cat.label}</span>
+                                    ${getZeroPayBadgeHtml(place.zeroPay, true)}
+                                </div>
+                                <h4 onclick="focusPlaceOnMap('${place.id}')" class="text-sm font-extrabold text-slate-900 hover:text-emerald-700 cursor-pointer truncate">
+                                    ${escapeHtml(place.name)}
+                                </h4>
+                                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(place.address)}</p>
+                                ${place.zeroPayNote ? `<p class="text-[10px] text-blue-700 mt-1"><i class="fa-solid fa-circle-info mr-1"></i>${escapeHtml(place.zeroPayNote)}</p>` : ''}
+                            </div>
+                            <div class="flex flex-col items-end gap-1 shrink-0">
+                                <div class="flex items-center gap-1">
+                                    <button onclick="moveRouteItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center" title="위로 이동">
+                                        <i class="fa-solid fa-chevron-up"></i>
+                                    </button>
+                                    <button onclick="moveRouteItem(${idx}, 1)" ${idx === state.routeIds.length - 1 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-30 text-slate-600 text-[10px] flex items-center justify-center" title="아래로 이동">
+                                        <i class="fa-solid fa-chevron-down"></i>
+                                    </button>
+                                    <button onclick="toggleRoutePlace('${place.id}')" class="w-6 h-6 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px] flex items-center justify-center" title="루트에서 삭제">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <a href="${guideUrl}" target="_blank" rel="noopener noreferrer" class="text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded-lg border border-blue-200 transition" title="구글 안내 페이지에서 사진·소개 보기">
+                                        <i class="fa-brands fa-google mr-0.5"></i>자세히
+                                    </a>
+                                    <button onclick="openAiCourseForPlace('${place.id}')" class="text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-lg border border-amber-200 transition">
+                                        <i class="fa-solid fa-wand-magic-sparkles text-amber-500 mr-0.5"></i>AI 코스
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                // 다음 목적지가 있으면 구간 이동시간 커넥터 표시!
+                if (idx < state.routeIds.length - 1) {
+                    const nextPlace = state.places.find(p => p.id === state.routeIds[idx + 1]);
+                    const leg = state.routeLegs[idx];
+                    const legDirUrl = nextPlace
+                        ? `https://www.google.com/maps/dir/?api=1&origin=${place.lat},${place.lng}&destination=${nextPlace.lat},${nextPlace.lng}&travelmode=driving`
+                        : '#';
+
+                    const isLongDrive = leg && leg.durationMin >= 35;
+
+                    html += `
+                        <div class="relative pl-6 py-2">
+                            <div class="absolute left-[13px] top-0 bottom-0 w-0.5 border-l-2 border-dashed border-emerald-400"></div>
+                            <div class="flex items-center justify-between gap-2 bg-slate-50 border ${isLongDrive ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200'} rounded-xl px-3 py-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <div class="w-7 h-7 rounded-lg ${isLongDrive ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'} flex items-center justify-center shrink-0">
+                                        <i class="fa-solid fa-car-side text-xs"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        ${leg ? `
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span class="text-xs font-extrabold ${isLongDrive ? 'text-amber-900' : 'text-slate-900'}">
+                                                    차량 약 ${formatDuration(leg.durationMin)}
+                                                </span>
+                                                <span class="text-[11px] font-semibold text-slate-500">(${leg.distanceKm.toFixed(1)} km)</span>
+                                            </div>
+                                            ${isLongDrive ? `<p class="text-[10px] text-amber-700 font-semibold">어르신 장거리 구간 · 중간 화장실/휴게 권장</p>` : `<p class="text-[10px] text-slate-400">${leg.source === 'osrm' ? '실제 도로 주행 기준' : '합천 도로 예상 시간'}</p>`}
+                                        ` : `
+                                            <span class="text-xs text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-1"></i>이동시간 계산 중...</span>
+                                        `}
+                                    </div>
+                                </div>
+                                <a href="${legDirUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white border border-blue-200 px-2 py-1 rounded-lg shrink-0 shadow-2xs">
+                                    길찾기 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            html += '</div>';
+
+            // 제로페이 안내 푸터
+            html += `
+                <div class="mt-4 p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-[11px] text-blue-800 leading-relaxed">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-bold"><i class="fa-solid fa-circle-info mr-1"></i>제로페이(합천사랑상품권) 안내</span>
+                        <a href="https://www.zeropay.or.kr/UI_HP_009_03.act" target="_blank" rel="noopener noreferrer" class="underline font-bold text-blue-700">가맹점 조회 ↗</a>
+                    </div>
+                    합천군 지역 식당·카페는 제로페이(합천사랑상품권) 가맹점이 많으나, 매장 사정에 따라 변동될 수 있어 결제 전 한 번 더 확인해 주세요.
+                </div>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        function updateSummaryHeaders() {
+            const count = state.routeIds.length;
+            const totalMin = state.routeLegs.reduce((sum, l) => sum + (l.durationMin || 0), 0);
+            const totalKm = state.routeLegs.reduce((sum, l) => sum + (l.distanceKm || 0), 0);
+
+            const timeStr = formatDuration(totalMin);
+            const distStr = `${totalKm.toFixed(1)} km`;
+
+            // 상단 헤더 & 탭 배지
+            document.getElementById('routeBadgeCount').textContent = count;
+            document.getElementById('headerStopCount').textContent = `${count}곳`;
+            document.getElementById('headerTotalTime').textContent = timeStr;
+            document.getElementById('headerTotalDist').textContent = distStr;
+
+            // 모바일 하단 네비 배지
+            const mobBadge = document.getElementById('mobRouteBadge');
+            mobBadge.textContent = count;
+            mobBadge.classList.toggle('hidden', count === 0);
+
+            // 루트 대시보드
+            document.getElementById('routeTotalTime').textContent = timeStr;
+            document.getElementById('routeTotalDist').textContent = distStr;
+            document.getElementById('routeStopCountText').textContent = `${count}곳`;
+            document.getElementById('routingEngineBadge').textContent =
+                state.routingSource === 'osrm' ? '실제 도로 주행 기준' : '합천 도로 예상 기준';
+
+            // 지도 하단 플로팅 바
+            const floatBar = document.getElementById('mapFloatingSummary');
+            if (count >= 2) {
+                floatBar.classList.remove('hidden');
+                document.getElementById('mapFloatTime').textContent = timeStr;
+                document.getElementById('mapFloatDist').textContent = `${distStr} · ${count}곳 경유`;
+            } else {
+                floatBar.classList.add('hidden');
+            }
+        }
+
+        /* =====================================================================
+         * 8. Gemini API 연동 (Exponential Backoff 포함)
+         * ===================================================================== */
+        async function callGeminiWithBackoff(payload, maxRetries = 4) {
+            const apiKey = ""; // Canvas 런타임에서 자동 주입됨
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (response.status === 429 || response.status >= 500) {
+                        if (attempt < maxRetries) {
+                            await new Promise(r => setTimeout(r, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                    }
+
+                    if (!response.ok) {
+                        throw new Error(`API 오류 (${response.status})`);
+                    }
+
+                    return await response.json();
+                } catch (err) {
+                    if (attempt < maxRetries) {
+                        await new Promise(r => setTimeout(r, delay));
+                        delay *= 2;
+                    } else {
+                        throw err;
+                    }
+                }
+            }
+        }
+
+        function extractJsonFromText(text) {
+            if (!text) return null;
+            // 코드블록 제거
+            const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            try {
+                return JSON.parse(cleaned);
+            } catch (e) {
+                // 배열 또는 객체 형태 추출
+                const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
+                if (arrayMatch) {
+                    try { return JSON.parse(arrayMatch[0]); } catch (_) {}
+                }
+                const objMatch = cleaned.match(/\{[\s\S]*\}/);
+                if (objMatch) {
+                    try { return JSON.parse(objMatch[0]); } catch (_) {}
+                }
+                return null;
+            }
+        }
+
+        /* ---------------------------------------------------------------------
+         * 8-A. 구글 실시간 검색으로 합천의 모든 관광지·식당·카페 검색
+         * --------------------------------------------------------------------- */
+        function handleSearchSubmit(e) {
+            e.preventDefault();
+            searchHapcheonPlacesLive();
+        }
+
+        async function searchHapcheonPlacesLive() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) {
+                showToast('검색어를 입력해 주세요. (예: 합천 흑돼지, 황계폭포, 합천호 카페)', 'info');
+                return;
+            }
+
+            const loadingEl = document.getElementById('liveSearchLoading');
+            const btn = document.getElementById('googleLiveSearchBtn');
+            loadingEl.classList.remove('hidden');
+            btn.disabled = true;
+
+            try {
+                const systemPrompt = `당신은 경상남도 합천군 여행 및 구글 지도 장소 정보 전문가입니다.
+Google 검색을 사용해 사용자가 찾는 '경남 합천군' 내 실제 존재하는 관광지, 식당, 카페를 정확히 찾아주세요.
+반드시 순수 JSON 배열(Array)만 출력하고 다른 설명 문구는 쓰지 마세요.
+각 항목 스키마:
+{
+  "name": "장소명 (실제 상호/명소명)",
+  "category": "attraction" | "restaurant" | "cafe",
+  "address": "경남 합천군 ... 도로명 또는 지번 주소",
+  "lat": 35.5xxx (합천군 실제 위도, 35.38~35.84 범위 숫자),
+  "lng": 128.1xxx (합천군 실제 경도, 127.90~128.35 범위 숫자),
+  "rating": 4.5 (숫자),
+  "zeroPay": "supported" | "unsupported" | "check",
+  "zeroPayNote": "제로페이/합천사랑상품권 사용 가능 여부 간단 안내",
+  "elderFriendly": true | false,
+  "elderTip": "어머니/장모님(어르신) 동반 시 주차·걷기·좌석 등 편의 팁",
+  "description": "장소 특징 한두 줄 요약"
+}`;
+
+                const userPrompt = `경상남도 합천군에서 "${query}" 관련 실제 가볼만한 장소, 식당, 카페를 최대 5곳 찾아 정확한 합천 내 좌표(lat, lng)와 제로페이(합천사랑상품권) 가능 여부, 어르신 편의 팁과 함께 JSON 배열로 반환해줘.`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userPrompt }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                const result = await callGeminiWithBackoff(payload);
+                const text = result?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n');
+                const foundList = extractJsonFromText(text);
+
+                if (!Array.isArray(foundList) || foundList.length === 0) {
+                    showToast('구글에서 추가 장소를 찾지 못했습니다. 다른 키워드로 검색해 보세요.', 'info');
+                    return;
+                }
+
+                let addedCount = 0;
+                foundList.forEach((item, idx) => {
+                    if (!item || !item.name) return;
+                    // 합천군 좌표 범위 검증 및 보정
+                    let lat = Number(item.lat);
+                    let lng = Number(item.lng);
+                    if (isNaN(lat) || lat < 35.35 || lat > 35.88) lat = 35.566 + (Math.random() - 0.5) * 0.08;
+                    if (isNaN(lng) || lng < 127.88 || lng > 128.40) lng = 128.140 + (Math.random() - 0.5) * 0.08;
+
+                    const exists = state.places.some(p => p.name.replace(/\s/g, '') === item.name.replace(/\s/g, ''));
+                    if (!exists) {
+                        const newPlace = {
+                            id: 'live_' + Date.now() + '_' + idx,
+                            name: item.name,
+                            category: ['attraction', 'restaurant', 'cafe'].includes(item.category) ? item.category : 'attraction',
+                            address: item.address || '경상남도 합천군',
+                            lat: lat,
+                            lng: lng,
+                            rating: Number(item.rating) || 4.4,
+                            stayMinutes: 60,
+                            zeroPay: ['supported', 'unsupported', 'check'].includes(item.zeroPay) ? item.zeroPay : 'check',
+                            zeroPayNote: item.zeroPayNote || '합천 지역 매장 제로페이 가맹 여부 확인 권장',
+                            elderFriendly: Boolean(item.elderFriendly),
+                            elderTip: item.elderTip || '어르신과 함께 방문하기 좋은 합천 추천 장소입니다.',
+                            description: item.description || '구글 실시간 검색으로 찾은 합천 장소입니다.',
+                            isCustom: true
+                        };
+                        state.places.unshift(newPlace);
+                        addedCount++;
+                    }
+                });
+
+                if (addedCount > 0) {
+                    saveStateToStorage();
+                    populateAiAnchorSelect();
+                    // 필터가 걸려있어 안 보일 수 있으니 전체 카테고리로 초기화
+                    state.categoryFilter = 'all';
+                    updateCategoryButtonsUI();
+                    renderPlaceList();
+                    renderMapMarkers();
+                    showToast(`구글 실시간 검색으로 합천 장소 <strong>${addedCount}곳</strong>을 지도에 추가했습니다! 클릭해 루트에 담아보세요.`, 'success');
+                } else {
+                    renderPlaceList();
+                    showToast('이미 목록에 등록된 합천 장소들입니다!', 'info');
+                }
+            } catch (error) {
+                console.error(error);
+                showToast('실시간 검색 연결이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.', 'error');
+            } finally {
+                loadingEl.classList.add('hidden');
+                btn.disabled = false;
+            }
+        }
+
+        /* ---------------------------------------------------------------------
+         * 8-B. 목적지 클릭 시 AI 효도 코스 추천 기능
+         * --------------------------------------------------------------------- */
+        function openAiCourseForPlace(placeId, event) {
+            if (event) event.stopPropagation();
+            const place = state.places.find(p => p.id === placeId);
+            if (!place) return;
+
+            state.selectedAiAnchorId = place.id;
+            const selectEl = document.getElementById('aiAnchorSelect');
+            if (selectEl) selectEl.value = place.id;
+
+            // AI 탭으로 전환 후 바로 코스 추천 실행
+            if (window.innerWidth < 1024) {
+                setMobileView('ai');
+            } else {
+                switchPanelTab('ai');
+            }
+            generateAICourse();
+        }
+
+        function populateAiAnchorSelect() {
+            const select = document.getElementById('aiAnchorSelect');
+            if (!select) return;
+            const currentVal = state.selectedAiAnchorId;
+            select.innerHTML = state.places.map(p => {
+                const cat = getCategoryStyle(p.category);
+                return `<option value="${p.id}">[${cat.label}] ${escapeHtml(p.name)}</option>`;
+            }).join('');
+            if (state.places.some(p => p.id === currentVal)) {
+                select.value = currentVal;
+            }
+        }
+
+        function onAiAnchorChange() {
+            state.selectedAiAnchorId = document.getElementById('aiAnchorSelect').value;
+        }
+
+        function setAiStyle(style) {
+            state.selectedAiStyle = style;
+            document.querySelectorAll('.ai-style-btn').forEach(btn => {
+                const active = btn.dataset.style === style;
+                btn.className = active
+                    ? 'ai-style-btn text-xs font-bold py-2 px-2.5 rounded-xl border border-emerald-600 bg-emerald-600 text-white transition text-left flex items-center gap-1.5'
+                    : 'ai-style-btn text-xs font-semibold py-2 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition text-left flex items-center gap-1.5';
+            });
+        }
+
+        async function generateAICourse() {
+            const anchor = state.places.find(p => p.id === state.selectedAiAnchorId) || state.places[0];
+            if (!anchor) return;
+
+            const styleLabels = {
+                daytrip: '당일치기 효도 코스 (4~5곳, 오전~오후 알찬 동선)',
+                overnight: '여유로운 1박 2일 효도 코스 (5~6곳, 무리 없는 일정)',
+                easywalk: '걷기 최소화 & 어르신 편안한 드라이브 중심 코스 (4곳, 계단·경사 최소화)',
+                foodie: '합천 맛집 & 호수뷰·전통차 카페 중심 힐링 코스 (4~5곳)'
+            };
+
+            const container = document.getElementById('aiResultContainer');
+            const btn = document.getElementById('generateAiBtn');
+            btn.disabled = true;
+
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl border border-emerald-200 p-6 text-center shadow-sm">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 text-xl animate-soft-pulse">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </div>
+                    <h4 class="text-sm font-extrabold text-slate-900 mb-1">
+                        '${escapeHtml(anchor.name)}' 중심 AI 효도 코스 설계 중...
+                    </h4>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        부부와 어머니·장모님이 이동하기 편하고,<br/>
+                        식사·카페·관광 균형이 딱 맞는 합천 동선을 찾고 있어요.
+                    </p>
+                </div>
+            `;
+
+            // AI에게 기존 검증된 합천 장소 목록도 참고할 수 있도록 전달
+            const knownSummary = state.places.slice(0, 26).map(p =>
+                `- id:${p.id} | ${p.name} (${p.category}, ${p.lat.toFixed(4)},${p.lng.toFixed(4)}, 제로페이:${p.zeroPay})`
+            ).join('\n');
+
+            const systemPrompt = `당신은 대한민국 경상남도 합천군 전문 효도 여행 플래너입니다.
+여행객은 '남편, 아내, 시어머니, 장모님' 총 4명의 가족입니다.
+어머니와 장모님을 모시고 가는 여행이므로:
+1) 이동 동선이 겹치지 않고 차 타는 시간이 너무 길지 않게 구성하세요.
+2) 관광지 + 어르신이 좋아하실 든든한 식당 + 쉬어가기 좋은 카페를 자연스럽게 섞어주세요.
+3) 선택한 기준 목적지를 코스의 핵심으로 반드시 포함하세요.
+4) 가능하면 아래 제공된 합천 장소 목록의 id와 좌표를 활용하되, 더 좋은 실제 합천 장소가 있다면 정확한 합천 좌표와 함께 새로 포함해도 됩니다.
+
+반드시 아래 JSON 객체 형식만 반환하세요 (추가 설명 텍스트 금지):
+{
+  "courseTitle": "감성적이고 명확한 코스 제목",
+  "summary": "이 코스의 전체 매력과 동선 특징 2문장 요약",
+  "familyTip": "어머니와 장모님을 모실 때 특히 챙기면 좋은 꿀팁 (화장실, 주차, 예약, 휴식 등)",
+  "stops": [
+    {
+      "matchedId": "기존 목록에 일치하면 해당 id, 새 장소면 null",
+      "name": "장소명",
+      "category": "attraction" | "restaurant" | "cafe",
+      "address": "경남 합천군 ...",
+      "lat": 35.5xxx,
+      "lng": 128.1xxx,
+      "timeSlot": "오전 10:00" 등 추천 시간대,
+      "stayMinutes": 60,
+      "zeroPay": "supported" | "unsupported" | "check",
+      "reason": "이 순서에 넣은 이유와 어머니·장모님 추천 포인트",
+      "elderTip": "어르신 편의 팁"
+    }
+  ]
+}`;
+
+            const userPrompt = `기준 목적지: "${anchor.name}" (${anchor.address}, 좌표 ${anchor.lat}, ${anchor.lng})
+원하는 여행 스타일: ${styleLabels[state.selectedAiStyle]}
+
+[참고 가능한 합천 장소 목록]
+${knownSummary}
+
+위 기준 목적지를 포함한 최적의 합천 가족 효도 여행 코스를 JSON으로 만들어주세요.`;
+
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: userPrompt }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                const result = await callGeminiWithBackoff(payload);
+                const candidate = result?.candidates?.[0];
+                const text = candidate?.content?.parts?.map(p => p.text || '').join('\n');
+                const course = extractJsonFromText(text);
+
+                // Grounding 출처 추출
+                let sources = [];
+                const gm = candidate?.groundingMetadata;
+                if (gm && gm.groundingAttributions) {
+                    sources = gm.groundingAttributions
+                        .map(a => ({ uri: a.web?.uri, title: a.web?.title }))
+                        .filter(s => s.uri && s.title)
+                        .slice(0, 3);
+                }
+
+                if (!course || !Array.isArray(course.stops) || course.stops.length === 0) {
+                    throw new Error('코스 파싱 실패');
+                }
+
+                course.sources = sources;
+                state.lastAiCourse = course;
+                renderAiCourseResult(course);
+            } catch (err) {
+                console.error(err);
+                // API 일시 오류 시에도 사용자가 바로 쓸 수 있도록 스마트 로컬 효도 코스 폴백 생성
+                const fallbackCourse = buildSmartFallbackCourse(anchor, state.selectedAiStyle);
+                state.lastAiCourse = fallbackCourse;
+                renderAiCourseResult(fallbackCourse, true);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function buildSmartFallbackCourse(anchor, style) {
+            // 기준 장소에서 가까운 관광지/식당/카페를 균형 있게 조합
+            const others = state.places
+                .filter(p => p.id !== anchor.id)
+                .map(p => ({ ...p, dist: haversineKm(anchor.lat, anchor.lng, p.lat, p.lng) }))
+                .sort((a, b) => a.dist - b.dist);
+
+            const picked = [anchor];
+            const needCats = style === 'foodie'
+                ? ['restaurant', 'cafe', 'attraction', 'cafe']
+                : ['restaurant', 'cafe', 'attraction', 'attraction'];
+
+            needCats.forEach(cat => {
+                const match = others.find(p => p.category === cat && !picked.some(x => x.id === p.id));
+                if (match) picked.push(match);
+            });
+
+            // 출발지 기준 자연스러운 이동 순서로 정렬
+            const slots = ['오전 10:00', '오후 12:00', '오후 1:30', '오후 3:00', '오후 4:30'];
+
+            return {
+                courseTitle: `${anchor.name} 중심 합천 효도 맞춤 코스`,
+                summary: `${anchor.name}을(를) 중심으로 이동 거리를 줄이고, 어머니와 장모님이 좋아하실 식사와 여유로운 카페 휴식을 조화롭게 담았습니다.`,
+                familyTip: '식사 시간대(12시 전후)는 대기가 생길 수 있어 11시 30분쯤 미리 방문하시고, 각 이동 구간 사이 화장실과 주차 편의를 먼저 확인하시면 쾌적합니다.',
+                stops: picked.map((p, i) => ({
+                    matchedId: p.id,
+                    name: p.name,
+                    category: p.category,
+                    address: p.address,
+                    lat: p.lat,
+                    lng: p.lng,
+                    timeSlot: slots[i] || `코스 ${i + 1}`,
+                    stayMinutes: p.stayMinutes || 60,
+                    zeroPay: p.zeroPay,
+                    reason: p.description,
+                    elderTip: p.elderTip || '주차와 이동이 비교적 편안한 장소입니다.'
+                })),
+                sources: []
+            };
+        }
+
+        function renderAiCourseResult(course, isFallback = false) {
+            const container = document.getElementById('aiResultContainer');
+
+            // 추천 코스 내 예상 구간 이동시간 계산
+            let totalEstMin = 0;
+            const legEstimates = [];
+            for (let i = 0; i < course.stops.length - 1; i++) {
+                const est = estimateKoreanDrivingLeg(course.stops[i], course.stops[i + 1]);
+                legEstimates.push(est);
+                totalEstMin += est.durationMin;
+            }
+
+            let html = `
+                <div class="space-y-3">
+                    <!-- 코스 헤더 카드 -->
+                    <div class="bg-gradient-to-br from-emerald-700 to-teal-800 text-white rounded-2xl p-4 shadow-md">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-full">
+                                ${isFallback ? '⚡ 합천 맞춤 추천' : '✨ Gemini AI 추천'}
+                            </span>
+                            <span class="text-[11px] font-bold text-emerald-200">
+                                <i class="fa-solid fa-car mr-1"></i>예상 총 이동 약 ${formatDuration(totalEstMin)}
+                            </span>
+                        </div>
+                        <h3 class="text-base font-extrabold leading-snug mb-1.5">${escapeHtml(course.courseTitle)}</h3>
+                        <p class="text-xs text-emerald-50 leading-relaxed mb-3">${escapeHtml(course.summary)}</p>
+
+                        <div class="bg-black/20 rounded-xl p-2.5 text-[11px] text-amber-100 leading-relaxed mb-3">
+                            <strong class="text-amber-300"><i class="fa-solid fa-heart mr-1"></i>어머니·장모님 배려 팁:</strong>
+                            ${escapeHtml(course.familyTip)}
+                        </div>
+
+                        <button onclick="applyAiCourseToRoute()" class="w-full bg-white hover:bg-emerald-50 active:scale-[0.99] text-emerald-900 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-map-location-dot text-emerald-600"></i>
+                            <span>이 AI 코스 전체를 내 루트에 적용하기</span>
+                        </button>
+                    </div>
+
+                    <!-- 추천 경유지 타임라인 -->
+                    <div class="space-y-1">
+            `;
+
+            course.stops.forEach((stop, idx) => {
+                const cat = getCategoryStyle(stop.category);
+                const { guideUrl, mapsUrl } = getPlaceGoogleLinks(stop);
+                html += `
+                    <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-2xs">
+                        <div class="flex items-start gap-2.5">
+                            <div class="w-6 h-6 rounded-full bg-amber-500 text-white font-extrabold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                                ${idx + 1}
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                                    ${stop.timeSlot ? `<span class="text-[10px] font-extrabold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">${escapeHtml(stop.timeSlot)}</span>` : ''}
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${cat.softBg}">${cat.label}</span>
+                                    ${getZeroPayBadgeHtml(stop.zeroPay, true)}
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(stop.name)}</h4>
+                                    <a href="${guideUrl}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-lg border border-blue-200 transition inline-flex items-center gap-1" title="구글에서 사진·소개 자세히 보기">
+                                        <i class="fa-brands fa-google text-blue-600"></i>자세히 보기
+                                    </a>
+                                </div>
+                                <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">${escapeHtml(stop.reason)}</p>
+                                ${stop.elderTip ? `
+                                    <p class="text-[11px] text-emerald-700 bg-emerald-50 rounded-lg px-2 py-1 mt-1.5">
+                                        <i class="fa-solid fa-person-cane mr-1"></i>${escapeHtml(stop.elderTip)}
+                                    </p>
+                                ` : ''}
+                                <div class="mt-2 pt-1.5 border-t border-slate-100 flex items-center gap-3 text-[11px]">
+                                    <a href="${guideUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-circle-info"></i>구글 소개·안내 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                    </a>
+                                    <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-500 hover:text-blue-600 inline-flex items-center gap-1">
+                                        <i class="fa-solid fa-images"></i>사진·리뷰 보기 <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                if (idx < course.stops.length - 1 && legEstimates[idx]) {
+                    html += `
+                        <div class="pl-5 py-1 flex items-center gap-2 text-[11px] font-bold text-slate-500">
+                            <i class="fa-solid fa-arrow-down text-emerald-500 text-[10px]"></i>
+                            <span><i class="fa-solid fa-car text-emerald-600 mr-1"></i>다음 장소까지 차량 약 ${formatDuration(legEstimates[idx].durationMin)} (${legEstimates[idx].distanceKm} km)</span>
+                        </div>
+                    `;
+                }
+            });
+
+            html += '</div>';
+
+            if (course.sources && course.sources.length > 0) {
+                html += `
+                    <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-[10px] text-slate-500">
+                        <p class="font-bold text-slate-600 mb-1"><i class="fa-brands fa-google mr-1"></i>참고 출처</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${course.sources.map(s => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="underline hover:text-blue-600 truncate max-w-[180px]">${escapeHtml(s.title)}</a>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function applyAiCourseToRoute() {
+            if (!state.lastAiCourse || !Array.isArray(state.lastAiCourse.stops)) return;
+
+            const newRouteIds = [];
+            state.lastAiCourse.stops.forEach((stop, idx) => {
+                // 기존 장소 매칭 시도
+                let matched = stop.matchedId ? state.places.find(p => p.id === stop.matchedId) : null;
+                if (!matched) {
+                    matched = state.places.find(p =>
+                        p.name.replace(/\s/g, '').includes(stop.name.replace(/\s/g, '')) ||
+                        stop.name.replace(/\s/g, '').includes(p.name.replace(/\s/g, ''))
+                    );
+                }
+
+                if (matched) {
+                    if (!newRouteIds.includes(matched.id)) newRouteIds.push(matched.id);
+                } else {
+                    // AI가 새로 추천한 실제 합천 장소를 마스터 리스트에 추가
+                    let lat = Number(stop.lat);
+                    let lng = Number(stop.lng);
+                    if (isNaN(lat) || lat < 35.35 || lat > 35.88) lat = 35.57 + (Math.random() - 0.5) * 0.06;
+                    if (isNaN(lng) || lng < 127.88 || lng > 128.40) lng = 128.13 + (Math.random() - 0.5) * 0.06;
+
+                    const created = {
+                        id: 'ai_' + Date.now() + '_' + idx,
+                        name: stop.name,
+                        category: ['attraction', 'restaurant', 'cafe'].includes(stop.category) ? stop.category : 'attraction',
+                        address: stop.address || '경상남도 합천군',
+                        lat: lat,
+                        lng: lng,
+                        rating: 4.5,
+                        stayMinutes: stop.stayMinutes || 60,
+                        zeroPay: ['supported', 'unsupported', 'check'].includes(stop.zeroPay) ? stop.zeroPay : 'check',
+                        zeroPayNote: 'AI 추천 장소 · 방문 전 제로페이 가맹 여부 확인 권장',
+                        elderFriendly: true,
+                        elderTip: stop.elderTip || '어머니·장모님과 방문하기 좋은 추천 장소',
+                        description: stop.reason || 'AI가 추천한 합천 가족 여행지입니다.',
+                        isCustom: true
+                    };
+                    state.places.push(created);
+                    newRouteIds.push(created.id);
+                }
+            });
+
+            state.routeIds = newRouteIds;
+            saveStateToStorage();
+            populateAiAnchorSelect();
+            renderPlaceList();
+            renderMapMarkers();
+            recalculateRouteTravelTimes();
+
+            // 루트 탭으로 이동해 실제 도로 이동시간 바로 보여주기
+            if (window.innerWidth < 1024) {
+                setMobileView('route');
+            } else {
+                switchPanelTab('route');
+            }
+            setTimeout(fitMapToRoute, 400);
+            showToast(`AI 추천 코스 <strong>${newRouteIds.length}곳</strong>을 내 루트에 적용하고 실제 이동시간을 계산했습니다!`, 'success');
+        }
+
+        /* =====================================================================
+         * 9. 구글 지도 길찾기 연동 & 일정 복사 (가족 카톡 공유용)
+         * ===================================================================== */
+        function openGoogleMapsDirections() {
+            if (state.routeIds.length < 2) {
+                showToast('구글 길찾기를 열려면 최소 2곳 이상의 목적지를 추가해 주세요.', 'info');
+                return;
+            }
+            const stops = state.routeIds
+                .map(id => state.places.find(p => p.id === id))
+                .filter(Boolean);
+
+            const origin = `${stops[0].lat},${stops[0].lng}`;
+            const destination = `${stops[stops.length - 1].lat},${stops[stops.length - 1].lng}`;
+            const waypoints = stops.slice(1, -1).map(s => `${s.lat},${s.lng}`).join('|');
+
+            let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+            if (waypoints) {
+                url += `&waypoints=${encodeURIComponent(waypoints)}`;
+            }
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        function copyItineraryToClipboard() {
+            if (state.routeIds.length === 0) {
+                showToast('복사할 여행 루트가 없습니다. 먼저 목적지를 담아주세요!', 'info');
+                return;
+            }
+            const stops = state.routeIds.map(id => state.places.find(p => p.id === id)).filter(Boolean);
+            const totalMin = state.routeLegs.reduce((s, l) => s + (l.durationMin || 0), 0);
+            const totalKm = state.routeLegs.reduce((s, l) => s + (l.distanceKm || 0), 0);
+
+            let text = `🌿 [합천 효도 여행 일정표]\n`;
+            text += `총 ${stops.length}곳 방문 | 총 차량 이동 약 ${formatDuration(totalMin)} (${totalKm.toFixed(1)} km)\n`;
+            text += `--------------------------------\n`;
+
+            stops.forEach((p, idx) => {
+                const zp = p.zeroPay === 'supported' ? '제로페이 가능' : (p.zeroPay === 'unsupported' ? '제로페이 미지원' : '제로페이 확인필요');
+                text += `${idx + 1}. ${p.name} [${zp}]\n`;
+                text += `   📍 ${p.address}\n`;
+                if (idx < stops.length - 1 && state.routeLegs[idx]) {
+                    const leg = state.routeLegs[idx];
+                    text += `   ↓ 🚗 차량 약 ${formatDuration(leg.durationMin)} (${leg.distanceKm} km)\n`;
+                }
+            });
+
+            // iFrame 호환 클립보드 복사 (document.execCommand)
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.focus();
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('여행 일정과 이동시간을 복사했습니다! 가족 카톡방에 붙여넣어 보세요.', 'success');
+            } catch (e) {
+                showToast('복사에 실패했습니다. 다시 시도해 주세요.', 'error');
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        /* =====================================================================
+         * 10. 필터 / 탭 전환 / 모바일 뷰 / 유틸리티
+         * ===================================================================== */
+        function switchPanelTab(tabName) {
+            state.activePanelTab = tabName;
+            ['search', 'route', 'ai'].forEach(t => {
+                const btn = document.getElementById(`tabBtn-${t}`);
+                const content = document.getElementById(`tabContent-${t}`);
+                const active = t === tabName;
+                content.classList.toggle('hidden', !active);
+                if (active) {
+                    btn.className = 'panel-tab flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition bg-white text-emerald-700 shadow-sm';
+                } else {
+                    btn.className = 'panel-tab flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+                }
+            });
+        }
+
+        function setMobileView(view) {
+            state.mobileView = view;
+            const sidePanel = document.getElementById('sidePanel');
+            const mapSection = document.getElementById('mapSection');
+
+            if (view === 'map') {
+                sidePanel.classList.add('hidden', 'lg:flex');
+                mapSection.classList.remove('hidden');
+                mapSection.classList.add('block');
+                requestAnimationFrame(() => {
+                    if (map) {
+                        map.invalidateSize(false);
+                        flushPendingMapAction();
+                    }
+                });
+                setTimeout(() => {
+                    if (map) {
+                        map.invalidateSize(false);
+                        flushPendingMapAction();
+                    }
+                }, 120);
+            } else {
+                sidePanel.classList.remove('hidden');
+                mapSection.classList.add('hidden', 'lg:block');
+                mapSection.classList.remove('block');
+                switchPanelTab(view);
+            }
+
+            // 모바일 하단 네비 활성화 스타일
+            ['search', 'map', 'route', 'ai'].forEach(v => {
+                const btn = document.getElementById(`mobNav-${v}`);
+                const active = v === view;
+                btn.classList.toggle('text-emerald-600', active);
+                btn.classList.toggle('font-bold', active);
+                btn.classList.toggle('text-slate-500', !active);
+                btn.classList.toggle('font-medium', !active);
+            });
+        }
+
+        function openRouteViewFromMap() {
+            if (window.innerWidth < 1024) {
+                setMobileView('route');
+            } else {
+                switchPanelTab('route');
+            }
+        }
+
+        function focusPlaceOnMap(placeId) {
+            const place = state.places.find(p => p.id === placeId);
+            if (!place || !map) return;
+
+            if (window.innerWidth < 1024) {
+                pendingMapAction = {
+                    type: 'flyTo',
+                    lat: Number(place.lat),
+                    lng: Number(place.lng),
+                    zoom: 13,
+                    openPopupPlaceId: place.id
+                };
+                setMobileView('map');
+                return;
+            }
+            safeFlyTo(place.lat, place.lng, 13, { duration: 0.7 }, place.id);
+        }
+
+        function setCategoryFilter(cat) {
+            state.categoryFilter = cat;
+            updateCategoryButtonsUI();
+            renderPlaceList();
+            renderMapMarkers();
+        }
+
+        function updateCategoryButtonsUI() {
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                const active = btn.dataset.cat === state.categoryFilter;
+                btn.className = active
+                    ? 'cat-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition shrink-0'
+                    : 'cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition shrink-0';
+            });
+        }
+
+        function toggleZeroPayFilter() {
+            state.zeroPayOnly = !state.zeroPayOnly;
+            const btn = document.getElementById('filterZeroPayBtn');
+            btn.className = state.zeroPayOnly
+                ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-blue-600 bg-blue-600 text-white transition shadow-xs'
+                : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-blue-50 transition';
+            renderPlaceList();
+            renderMapMarkers();
+        }
+
+        function toggleElderFilter() {
+            state.elderOnly = !state.elderOnly;
+            const btn = document.getElementById('filterElderBtn');
+            btn.className = state.elderOnly
+                ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-emerald-600 bg-emerald-600 text-white transition shadow-xs'
+                : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-emerald-50 transition';
+            renderPlaceList();
+            renderMapMarkers();
+        }
+
+        function clearSearchInput() {
+            document.getElementById('searchInput').value = '';
+            renderPlaceList();
+            renderMapMarkers();
+        }
+
+        function formatDuration(minutes) {
+            if (!minutes || minutes <= 0) return '0분';
+            const h = Math.floor(minutes / 60);
+            const m = minutes % 60;
+            if (h === 0) return `${m}분`;
+            if (m === 0) return `${h}시간`;
+            return `${h}시간 ${m}분`;
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(messageHtml, type = 'info', action = null) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-slate-900 text-white border-emerald-500/40',
+                info: 'bg-slate-900 text-white border-blue-500/40',
+                error: 'bg-rose-700 text-white border-rose-400',
+                neutral: 'bg-slate-800 text-white border-slate-600'
+            };
+
+            const icons = {
+                success: '<i class="fa-solid fa-circle-check text-emerald-400"></i>',
+                info: '<i class="fa-solid fa-circle-info text-blue-400"></i>',
+                error: '<i class="fa-solid fa-triangle-exclamation text-rose-200"></i>',
+                neutral: '<i class="fa-solid fa-circle-minus text-slate-300"></i>'
+            };
+
+            toast.className = `pointer-events-auto flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl border shadow-xl text-xs transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <div class="flex items-center gap-2 leading-snug">
+                    ${icons[type] || icons.info}
+                    <span>${messageHtml}</span>
+                </div>
+            `;
+
+            if (action && action.label && action.onClick) {
+                const actionBtn = document.createElement('button');
+                actionBtn.className = 'shrink-0 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold px-2.5 py-1 rounded-lg text-[11px] transition';
+                actionBtn.textContent = action.label;
+                actionBtn.onclick = () => {
+                    action.onClick();
+                    toast.remove();
+                };
+                toast.appendChild(actionBtn);
+            }
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4200);
+        }
+
+        // 화면 리사이즈 시 Leaflet 지도 크기 재계산
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 1024) {
+                document.getElementById('sidePanel').classList.remove('hidden');
+                document.getElementById('mapSection').classList.remove('hidden');
+            }
+            if (map) {
+                setTimeout(() => {
+                    map.invalidateSize(false);
+                    flushPendingMapAction();
+                }, 150);
+            }
+        });
+    </script>
+</body>
+</html>
